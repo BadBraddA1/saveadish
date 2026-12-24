@@ -469,6 +469,28 @@ pub struct PlanWrap {
     pub plan: MealPlan,
 }
 
+#[derive(Debug, Clone, Deserialize, Default, PartialEq)]
+pub struct GroceryItem {
+    #[serde(default)]
+    pub id: i64,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub checked: bool,
+    #[serde(default)]
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct GroceryList {
+    #[serde(default)]
+    pub items: Vec<GroceryItem>,
+    #[serde(default)]
+    pub added: i64,
+    #[serde(default)]
+    pub cleared: i64,
+}
+
 #[derive(Debug, Clone, Deserialize, Default)]
 pub struct UserList {
     #[serde(default)]
@@ -540,6 +562,8 @@ pub struct InviteCreated {
     #[serde(default)]
     pub link: String,
     #[serde(default)]
+    pub app_link: String,
+    #[serde(default)]
     pub server: String,
 }
 
@@ -547,6 +571,12 @@ pub struct InviteCreated {
 pub struct InviteInfo {
     #[serde(default)]
     pub ok: bool,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub display_name: String,
+    #[serde(default)]
+    pub username: String,
     #[serde(default)]
     pub server: String,
 }

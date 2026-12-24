@@ -6,8 +6,22 @@ use dioxus::prelude::*;
 use saveadish_ui::models::{
     cooked_line, scale_recipe, step_timer_minutes, AuthResponse, ImportWrap, InviteCreated,
     InviteInfo, MealPlan, PlanWrap, Recipe, RecipeDraft, RecipeList, RecipeWrap, Settings, UserList,
-    Category, CategoryList, ImportList,
+    Category, CategoryList, GroceryItem, GroceryList, ImportList,
 };
+
+pub fn in_saveadish_app() -> bool {
+    js_sys::eval("navigator.userAgent")
+        .ok()
+        .and_then(|value| value.as_string())
+        .map(|agent| agent.contains("SaveadishApp"))
+        .unwrap_or(false)
+}
+
+fn current_server() -> String {
+    web_sys::window()
+        .and_then(|window| window.location().origin().ok())
+        .unwrap_or_default()
+}
 
 fn handle_unauth(error: &ApiError, mut state: AppState) -> bool {
     if error.status == 401 {
@@ -28,6 +42,13 @@ pub fn SignIn() -> Element {
     rsx! {
         section { class: "auth",
             h1 { "Sign in" }
+            if in_saveadish_app() {
+                p { class: "help", "Server address" }
+                p { class: "server-address", "{current_server()}" }
+                p { class: "server-change",
+                    a { href: "saveadish://change-server", "Change server" }
+                }
+            }
             form {
                 class: "stack",
                 onsubmit: move |evt| {
@@ -147,11 +168,11 @@ pub fn Setup() -> Element {
 #[component]
 pub fn Invite(token: String) -> Element {
     let state = use_context::<AppState>();
-    let mut display_name = use_signal(String::new);
-    let mut username = use_signal(String::new);
     let mut password = use_signal(String::new);
     let mut error = use_signal(String::new);
     let mut server = use_signal(String::new);
+    let mut display_name = use_signal(String::new);
+    let mut kind = use_signal(String::new);
     let mut bad = use_signal(String::new);
     let token_for_load = token.clone();
     use_future(move || {
@@ -163,6 +184,8 @@ pub fn Invite(token: String) -> Element {
                         .and_then(|window| window.location().origin().ok())
                         .unwrap_or_default();
                     server.set(if info.server.is_empty() { origin } else { info.server });
+                    display_name.set(info.display_name);
+                    kind.set(info.kind);
                 }
                 Err(err) => bad.set(if err.message.is_empty() {
                     "That invite is no longer good.".into()
@@ -172,9 +195,13 @@ pub fn Invite(token: String) -> Element {
             }
         }
     });
+    let joining = kind() != "signin";
     rsx! {
         section { class: "auth",
-            h1 { "Join the recipe box" }
+            h1 { if joining { "Join the recipe box" } else { "Open the recipe box" } }
+            if !display_name.read().is_empty() {
+                p { class: "help", "This invite is for {display_name}." }
+            }
             if !server.read().is_empty() {
                 p { class: "help", "Server address" }
                 p { class: "server-address", "{server}" }
@@ -182,6 +209,18 @@ pub fn Invite(token: String) -> Element {
             if !bad.read().is_empty() {
                 p { class: "error", role: "alert", "{bad}" }
             } else {
+                p { class: "help", "This link works once. Enter a password and you are in." }
+                if in_saveadish_app() {
+                    p { class: "server-change",
+                        a { href: "saveadish://change-server", "Change server" }
+                    }
+                } else {
+                    a {
+                        class: "btn",
+                        href: invite_app_link(&token, &server()),
+                        "Open in the Saveadish app"
+                    }
+                }
                 form {
                     class: "stack",
                     onsubmit: {
@@ -195,8 +234,6 @@ pub fn Invite(token: String) -> Element {
                                     "POST",
                                     &format!("/api/invites/{token}"),
                                     &serde_json::json!({
-                                        "username": username(),
-                                        "display_name": display_name(),
                                         "password": password(),
                                     }),
                                 )
@@ -208,41 +245,34 @@ pub fn Invite(token: String) -> Element {
                             });
                         }
                     },
-                    label { "Your name"
-                        input {
-                            value: "{display_name}",
-                            required: true,
-                            autocomplete: "name",
-                            oninput: move |evt| display_name.set(evt.value()),
-                        }
-                    }
-                    label { "Username"
-                        input {
-                            value: "{username}",
-                            required: true,
-                            autocomplete: "username",
-                            oninput: move |evt| username.set(evt.value()),
-                        }
-                    }
-                    label { "Password"
+                    label { if joining { "Choose a password" } else { "Password" }
                         input {
                             r#type: "password",
                             value: "{password}",
                             required: true,
                             minlength: "8",
-                            autocomplete: "new-password",
+                            autocomplete: if joining { "new-password" } else { "current-password" },
                             oninput: move |evt| password.set(evt.value()),
                         }
                     }
-                    p { class: "help", "Use at least 8 characters." }
+                    if joining {
+                        p { class: "help", "Use at least 8 characters." }
+                    }
                     if !error.read().is_empty() {
                         p { class: "error", role: "alert", "{error}" }
                     }
-                    button { r#type: "submit", "Join" }
+                    button { r#type: "submit", if joining { "Join" } else { "Sign in" } }
                 }
             }
         }
     }
+}
+
+fn invite_app_link(token: &str, server: &str) -> String {
+    format!(
+        "saveadish://invite/{token}?server={}",
+        urlencoding_lite(server)
+    )
 }
 
 #[component]
@@ -589,7 +619,10 @@ pub fn RecipePage(id: i64) -> Element {
             a { class: "btn btn-quiet", href: "/api/recipes/{id}/print", target: "_blank", rel: "noopener", "Print" }
         }
         if current.can_edit {
-            RecipeShareBox { id, recipe, orgs: state.orgs }
+            details { class: "share-fold",
+                summary { "Sharing" }
+                RecipeShareBox { id, recipe, orgs: state.orgs }
+            }
         }
         div { class: "recipe-body",
             section {
@@ -715,14 +748,28 @@ pub fn Add() -> Element {
     let mut url = use_signal(String::new);
     let mut text = use_signal(String::new);
     let mut busy = use_signal(|| false);
+    let mut method = use_signal(|| "link".to_string());
 
     rsx! {
         h1 { "Add a recipe" }
-        p { class: "help", "Type the recipe in, or start from a link, pasted text, or a photo. Imports stop on a review screen before anything is saved." }
+        p { class: "help", "Pick one way in. Imports stop on a review screen before anything is saved." }
+        div { class: "method-picks", role: "tablist", aria_label: "How to add a recipe",
+            for (value, label) in [("link", "Link"), ("photo", "Photo"), ("text", "Paste"), ("type", "Type")] {
+                button {
+                    class: if method() == value { "method-pick on" } else { "method-pick" },
+                    r#type: "button",
+                    role: "tab",
+                    aria_selected: if method() == value { "true" } else { "false" },
+                    onclick: move |_| method.set(value.to_string()),
+                    "{label}"
+                }
+            }
+        }
         if !import_error.read().is_empty() {
             p { class: "error", role: "alert", "{import_error}" }
-            p { class: "help", "You can still type the recipe in below." }
+            p { class: "help", "You can still type the recipe in." }
         }
+        if method() == "link" {
         section { class: "panel stack import-block",
             h2 { "Paste a link" }
             form {
@@ -756,6 +803,8 @@ pub fn Add() -> Element {
                 button { r#type: "submit", disabled: busy(), "Read this link" }
             }
         }
+        }
+        if method() == "photo" {
         section { class: "panel stack import-block",
             h2 { "Photo" }
             p { class: "help", "A recipe card, a screenshot, or a page from a book." }
@@ -777,6 +826,8 @@ pub fn Add() -> Element {
                 }
             }
         }
+        }
+        if method() == "text" {
         section { class: "panel stack import-block",
             h2 { "Paste text" }
             form {
@@ -808,6 +859,8 @@ pub fn Add() -> Element {
                 button { r#type: "submit", disabled: busy(), "Read this text" }
             }
         }
+        }
+        if method() == "type" {
         section { class: "panel stack import-block",
             h2 { "Type it in" }
             RecipeForm {
@@ -826,6 +879,7 @@ pub fn Add() -> Element {
                     });
                 },
             }
+        }
         }
     }
 }
@@ -967,6 +1021,245 @@ pub fn ImportReview(id: String) -> Element {
                         });
                     }
                 },
+            }
+        }
+    }
+}
+
+#[component]
+pub fn Grocery() -> Element {
+    let state = use_context::<AppState>();
+    let mut items = use_signal(Vec::<GroceryItem>::new);
+    let mut draft = use_signal(String::new);
+    let mut error = use_signal(String::new);
+    let mut note = use_signal(String::new);
+    let mut loading = use_signal(|| true);
+    let mut busy = use_signal(|| false);
+
+    let org_id = move || state.orgs.read().first().map(|org| org.id);
+
+    let load = move |quiet: bool| {
+        spawn(async move {
+            if !quiet {
+                loading.set(true);
+            }
+            if !quiet {
+                error.set(String::new());
+            }
+            let path = match org_id() {
+                Some(org) => format!("/api/grocery?org={org}"),
+                None => "/api/grocery".to_string(),
+            };
+            match api::get::<GroceryList>(&path).await {
+                Ok(data) => items.set(data.items),
+                Err(err) => {
+                    if !handle_unauth(&err, state) && !quiet {
+                        error.set(err.message);
+                    }
+                }
+            }
+            loading.set(false);
+        });
+    };
+
+    use_future(move || async move {
+        load(false);
+        loop {
+            gloo_timers::future::TimeoutFuture::new(4000).await;
+            if !*busy.peek() {
+                load(true);
+            }
+        }
+    });
+
+    if loading() && items.read().is_empty() {
+        return rsx! { p { class: "status", "Loading the list…" } };
+    }
+
+    let open_count = items.read().iter().filter(|item| !item.checked).count();
+    let checked_count = items.read().iter().filter(|item| item.checked).count();
+    rsx! {
+        h1 { "Grocery list" }
+        p { class: "help", "A plain shared list for this family. Add what you need, or copy this week's meals onto it." }
+        if !note.read().is_empty() { p { class: "ok", "{note}" } }
+        if !error.read().is_empty() { p { class: "error", role: "alert", "{error}" } }
+        form {
+            class: "grocery-add",
+            onsubmit: move |evt| {
+                evt.prevent_default();
+                let text = draft().trim().to_string();
+                if text.is_empty() {
+                    error.set("Type an item to add.".into());
+                    return;
+                }
+                spawn(async move {
+                    busy.set(true);
+                    error.set(String::new());
+                    note.set(String::new());
+                    let mut body = serde_json::json!({ "text": text });
+                    if let Some(org) = org_id() {
+                        body["org_id"] = serde_json::json!(org);
+                    }
+                    match api::send_json::<GroceryList, _>("POST", "/api/grocery", &body).await {
+                        Ok(data) => {
+                            items.set(data.items);
+                            draft.set(String::new());
+                        }
+                        Err(err) => {
+                            if !handle_unauth(&err, state) {
+                                error.set(err.message);
+                            }
+                        }
+                    }
+                    busy.set(false);
+                });
+            },
+            label { "Add an item"
+                input {
+                    value: "{draft}",
+                    placeholder: "Milk, bread, onions…",
+                    autocomplete: "off",
+                    oninput: move |evt| draft.set(evt.value()),
+                }
+            }
+            button { r#type: "submit", disabled: busy(), "Add" }
+        }
+        div { class: "row grocery-tools",
+            button {
+                class: "btn-quiet",
+                r#type: "button",
+                disabled: busy(),
+                onclick: move |_| {
+                    spawn(async move {
+                        busy.set(true);
+                        error.set(String::new());
+                        note.set(String::new());
+                        let mut body = serde_json::json!({});
+                        if let Some(org) = org_id() {
+                            body["org_id"] = serde_json::json!(org);
+                        }
+                        match api::send_json::<GroceryList, _>("POST", "/api/grocery/from-week", &body).await {
+                            Ok(data) => {
+                                let added = data.added;
+                                items.set(data.items);
+                                note.set(if added == 0 {
+                                    "Nothing new from this week's meals. Plan a meal, or those items are already on the list.".into()
+                                } else if added == 1 {
+                                    "Added 1 item from this week's meals.".into()
+                                } else {
+                                    format!("Added {added} items from this week's meals.")
+                                });
+                            }
+                            Err(err) => {
+                                if !handle_unauth(&err, state) {
+                                    error.set(err.message);
+                                }
+                            }
+                        }
+                        busy.set(false);
+                    });
+                },
+                "Add this week's meals"
+            }
+            if checked_count > 0 {
+                button {
+                    class: "btn-quiet",
+                    r#type: "button",
+                    disabled: busy(),
+                    onclick: move |_| {
+                        spawn(async move {
+                            busy.set(true);
+                            error.set(String::new());
+                            let mut body = serde_json::json!({});
+                            if let Some(org) = org_id() {
+                                body["org_id"] = serde_json::json!(org);
+                            }
+                            match api::send_json::<GroceryList, _>("POST", "/api/grocery/clear-checked", &body).await {
+                                Ok(data) => {
+                                    items.set(data.items);
+                                    note.set("Checked items are off the list.".into());
+                                }
+                                Err(err) => {
+                                    if !handle_unauth(&err, state) {
+                                        error.set(err.message);
+                                    }
+                                }
+                            }
+                            busy.set(false);
+                        });
+                    },
+                    "Clear checked"
+                }
+            }
+        }
+        if items.read().is_empty() {
+            p { class: "help", "The list is empty. Add an item, or copy this week's meals if you want those ingredients." }
+        } else {
+            p { class: "grocery-count",
+                if open_count == 1 { "1 item left" } else { "{open_count} items left" }
+            }
+            ul { class: "grocery-list",
+                for item in items() {
+                    li { class: if item.checked { "grocery-item done" } else { "grocery-item" },
+                        label { class: "check",
+                            input {
+                                r#type: "checkbox",
+                                checked: item.checked,
+                                onchange: {
+                                    let id = item.id;
+                                    let checked = item.checked;
+                                    move |_| {
+                                        spawn(async move {
+                                            busy.set(true);
+                                            match api::send_json::<GroceryList, _>(
+                                                "PUT",
+                                                &format!("/api/grocery/{id}"),
+                                                &serde_json::json!({ "checked": !checked }),
+                                            ).await {
+                                                Ok(data) => items.set(data.items),
+                                                Err(err) => {
+                                                    if !handle_unauth(&err, state) {
+                                                        error.set(err.message);
+                                                    }
+                                                }
+                                            }
+                                            busy.set(false);
+                                        });
+                                    }
+                                },
+                            }
+                            span {
+                                "{item.text}"
+                                if !item.source.is_empty() {
+                                    small { class: "grocery-source", "{item.source}" }
+                                }
+                            }
+                        }
+                        button {
+                            class: "btn-quiet grocery-remove",
+                            r#type: "button",
+                            disabled: busy(),
+                            onclick: {
+                                let id = item.id;
+                                move |_| {
+                                    spawn(async move {
+                                        busy.set(true);
+                                        match api::delete(&format!("/api/grocery/{id}")).await {
+                                            Ok(()) => load(true),
+                                            Err(err) => {
+                                                if !handle_unauth(&err, state) {
+                                                    error.set(err.message);
+                                                }
+                                            }
+                                        }
+                                        busy.set(false);
+                                    });
+                                }
+                            },
+                            "Remove"
+                        }
+                    }
+                }
             }
         }
     }
@@ -1720,6 +2013,29 @@ pub fn Cook(id: i64) -> Element {
 
 #[component]
 pub fn Admin() -> Element {
+    rsx! { AdminBody { section: String::new() } }
+}
+
+#[component]
+pub fn AdminSection(section: String) -> Element {
+    rsx! { AdminBody { section } }
+}
+
+fn admin_section_title(section: &str) -> &'static str {
+    match section {
+        "people" => "People",
+        "invites" => "Invites",
+        "units" => "Family units",
+        "categories" => "Categories",
+        "reader" => "Recipe reader",
+        "backup" => "Backup",
+        "failures" => "Import failures",
+        _ => "Admin",
+    }
+}
+
+#[component]
+fn AdminBody(section: String) -> Element {
     let mut state = use_context::<AppState>();
     let mut users = use_signal(Vec::<saveadish_ui::models::ManagedUser>::new);
     let mut orgs = use_signal(Vec::<saveadish_ui::models::Org>::new);
@@ -1729,6 +2045,12 @@ pub fn Admin() -> Element {
     let mut settings = use_signal(|| None::<Settings>);
     let mut imports = use_signal(Vec::<saveadish_ui::models::ImportJob>::new);
     let mut invite = use_signal(|| None::<InviteCreated>);
+    let mut setup_user = use_signal(|| None::<i64>);
+    let mut setup_busy = use_signal(|| None::<i64>);
+    let mut setup_error = use_signal(String::new);
+    let mut open_person = use_signal(|| None::<i64>);
+    let mut invite_name = use_signal(String::new);
+    let mut invite_username = use_signal(String::new);
     let mut error = use_signal(String::new);
     let mut display_name = use_signal(String::new);
     let mut username = use_signal(String::new);
@@ -1817,13 +2139,67 @@ pub fn Admin() -> Element {
     let custom_set = settings.read().as_ref().map(|item| item.reader.custom_key_set).unwrap_or(false);
     let cookies_set = settings.read().as_ref().map(|item| item.instagram_cookies_set).unwrap_or(false);
 
+    let known = matches!(
+        section.as_str(),
+        "people" | "invites" | "units" | "categories" | "reader" | "backup" | "failures"
+    );
+    let show_menu = section.is_empty() || !known;
+    let server_admin = state.is_admin();
+    let failure_note = if failed.is_empty() {
+        "None right now".to_string()
+    } else {
+        format!("{} waiting", failed.len())
+    };
+
     rsx! {
-        h1 { "Admin" }
+        if show_menu {
+            h1 { "Admin" }
+            p { class: "help", "Choose what you need." }
+        } else {
+            p { class: "admin-back",
+                Link { to: Route::Admin {}, "Admin" }
+            }
+            h1 { "{admin_section_title(&section)}" }
+        }
         if !flash.is_empty() { p { class: "ok", "{flash}" } }
         if !error.read().is_empty() { p { class: "error", role: "alert", "{error}" } }
+        if show_menu {
+            nav { class: "admin-menu", aria_label: "Admin",
+                Link { to: Route::AdminSection { section: "people".into() },
+                    strong { "People" }
+                    span { "Logins, passwords, and setup links" }
+                }
+                Link { to: Route::AdminSection { section: "invites".into() },
+                    strong { "Invites" }
+                    span { "One-time links for someone new" }
+                }
+                Link { to: Route::AdminSection { section: "units".into() },
+                    strong { "Family units" }
+                    span { "Units and meals a day" }
+                }
+                Link { to: Route::AdminSection { section: "categories".into() },
+                    strong { "Categories" }
+                    span { "Meals, sides, desserts, and the rest" }
+                }
+                if server_admin {
+                    Link { to: Route::AdminSection { section: "reader".into() },
+                        strong { "Recipe reader" }
+                        span { "How hard imports get cleaned up" }
+                    }
+                    Link { to: Route::AdminSection { section: "backup".into() },
+                        strong { "Backup" }
+                        span { "Download the book" }
+                    }
+                    Link { to: Route::AdminSection { section: "failures".into() },
+                        strong { "Import failures" }
+                        span { "{failure_note}" }
+                    }
+                }
+            }
+        }
+        if section == "units" {
         section { class: "admin-block",
-            h2 { "Family units" }
-            p { class: "help", "Each family unit keeps its own recipes and week. A recipe can stay in its unit, be shared with chosen units, or be shared with everyone on this server." }
+            p { class: "help", "Each unit keeps its own recipes and week." }
             if orgs.read().is_empty() {
                 p { class: "status", "Loading family units…" }
             } else {
@@ -1901,21 +2277,40 @@ pub fn Admin() -> Element {
                 }
             }
         }
-        CategoryAdmin { error }
+        }
+        if section == "categories" {
+            CategoryAdmin { error }
+        }
+        if section == "people" {
         section { class: "admin-block",
-            h2 { "People" }
             if users.read().is_empty() {
                 p { class: "status", "Loading people…" }
             } else {
                 ul { class: "people-list",
                     for user in users() {
-                        li {
-                            strong { "{user.display_name}" }
-                            p { class: "help",
-                                "{user.username}"
-                                if user.disabled { " · turned off" }
-                                if user.role == "admin" { " · server admin" }
+                        li { class: "person-row",
+                            button {
+                                class: "person-toggle",
+                                r#type: "button",
+                                aria_expanded: if open_person() == Some(user.id) || setup_user() == Some(user.id) { "true" } else { "false" },
+                                onclick: {
+                                    let user_id = user.id;
+                                    move |_| {
+                                        if open_person() == Some(user_id) {
+                                            open_person.set(None);
+                                        } else {
+                                            open_person.set(Some(user_id));
+                                        }
+                                    }
+                                },
+                                strong { "{user.display_name}" }
+                                span { class: "help",
+                                    "{user.username}"
+                                    if user.disabled { " · turned off" }
+                                    if user.role == "admin" { " · server admin" }
+                                }
                             }
+                            if open_person() == Some(user.id) || setup_user() == Some(user.id) {
                             p { class: "help",
                                 "{user.orgs.iter().map(|org| org.name.clone()).collect::<Vec<_>>().join(\", \")}"
                             }
@@ -1966,14 +2361,85 @@ pub fn Admin() -> Element {
                                     },
                                     "Set password"
                                 }
+                                button {
+                                    class: "btn-quiet",
+                                    r#type: "button",
+                                    disabled: setup_busy() == Some(user.id),
+                                    onclick: {
+                                        let user_id = user.id;
+                                        move |_| {
+                                            setup_busy.set(Some(user_id));
+                                            setup_error.set(String::new());
+                                            spawn(async move {
+                                                match api::send_json::<InviteCreated, _>(
+                                                    "POST",
+                                                    "/api/invites",
+                                                    &serde_json::json!({ "user_id": user_id }),
+                                                ).await {
+                                                    Ok(data) => {
+                                                        invite.set(Some(data));
+                                                        setup_user.set(Some(user_id));
+                                                        setup_busy.set(None);
+                                                        state.flash.set("One-time setup link created. Copy it and send it. It works once.".into());
+                                                        let mut eval = dioxus::document::eval(&format!(
+                                                            "requestAnimationFrame(() => document.getElementById('setup-link-{user_id}')?.scrollIntoView({{behavior:'smooth', block:'center'}})); dioxus.send(true);"
+                                                        ));
+                                                        let _ = eval.recv::<bool>().await;
+                                                    }
+                                                    Err(err) => {
+                                                        setup_busy.set(None);
+                                                        setup_user.set(Some(user_id));
+                                                        setup_error.set(err.message.clone());
+                                                        error.set(err.message);
+                                                    }
+                                                }
+                                            });
+                                        }
+                                    },
+                                    if setup_busy() == Some(user.id) { "Making link…" } else { "Send setup link" }
+                                }
+                            }
+                            if setup_user() == Some(user.id) {
+                                if !setup_error.read().is_empty() {
+                                    p { class: "error", role: "alert", "{setup_error}" }
+                                } else if let Some(created) = invite() {
+                                    div { class: "invite-box setup-link-box", id: "setup-link-{user.id}",
+                                        p { "One-time setup link for {user.display_name}" }
+                                        p { class: "invite-link", "{created.link}" }
+                                        p { class: "help", "Send this link. They enter a password, and they are in. After that the link stops working." }
+                                        button {
+                                            class: "btn-quiet",
+                                            r#type: "button",
+                                            onclick: {
+                                                let link = created.link.clone();
+                                                move |_| {
+                                                    let link = link.clone();
+                                                    spawn(async move {
+                                                        if api::copy_text(&link).await {
+                                                            state.flash.set("Setup link copied.".into());
+                                                        } else {
+                                                            state.flash.set("Copy the setup link from the screen.".into());
+                                                        }
+                                                    });
+                                                }
+                                            },
+                                            "Copy setup link"
+                                        }
+                                    }
+                                }
+                            }
                             }
                         }
                     }
                 }
             }
-            label { "Password for Set password"
-                input { r#type: "password", value: "{reset_password}", minlength: "8", oninput: move |evt| reset_password.set(evt.value()) }
+            if open_person().is_some() {
+                label { "Password for Set password"
+                    input { r#type: "password", value: "{reset_password}", minlength: "8", oninput: move |evt| reset_password.set(evt.value()) }
+                }
             }
+            details { class: "admin-fold",
+                summary { "Add a person" }
             form {
                 class: "stack",
                 onsubmit: move |evt| {
@@ -2028,28 +2494,48 @@ pub fn Admin() -> Element {
                 }
                 button { r#type: "submit", "Add person" }
             }
+            }
         }
+        }
+        if section == "invites" {
         section { class: "admin-block",
-            h2 { "Invites" }
-            p { class: "help", "Create a link a family member can open to join. The link and server address are shown in large type." }
-            button {
-                r#type: "button",
-                onclick: move |_| {
+            p { class: "help", "Make a one-time link on this server's address. The person opens it, enters a password, and they are in. After that the link stops working." }
+            form {
+                class: "stack",
+                onsubmit: move |evt| {
+                    evt.prevent_default();
                     spawn(async move {
-                        match api::post_empty::<InviteCreated>("/api/invites").await {
+                        match api::send_json::<InviteCreated, _>(
+                            "POST",
+                            "/api/invites",
+                            &serde_json::json!({
+                                "display_name": invite_name(),
+                                "username": invite_username(),
+                            }),
+                        ).await {
                             Ok(data) => {
                                 invite.set(Some(data));
-                                state.flash.set("Invite created.".into());
+                                setup_user.set(None);
+                                setup_error.set(String::new());
+                                invite_name.set(String::new());
+                                invite_username.set(String::new());
+                                state.flash.set("One-time invite created.".into());
                             }
                             Err(err) => error.set(err.message),
                         }
                     });
                 },
-                "Create invite"
+                label { "Their name"
+                    input { value: "{invite_name}", required: true, oninput: move |evt| invite_name.set(evt.value()) }
+                }
+                label { "Username"
+                    input { value: "{invite_username}", required: true, oninput: move |evt| invite_username.set(evt.value()) }
+                }
+                button { r#type: "submit", "Create invite" }
             }
             if let Some(created) = invite() {
                 div { class: "invite-box", style: "margin-top:1rem",
-                    p { "Invite link" }
+                    p { "One-time link" }
                     p { class: "invite-link", "{created.link}" }
                     p { "Server address" }
                     p { class: "server-address", "{created.server}" }
@@ -2074,9 +2560,9 @@ pub fn Admin() -> Element {
                 }
             }
         }
-        if state.is_admin() {
+        }
+        if section == "reader" && state.is_admin() {
         section { class: "admin-block",
-            h2 { "Recipe reader" }
             if settings.read().is_none() {
                 p { class: "status", "Loading settings…" }
             } else {
@@ -2138,17 +2624,27 @@ pub fn Admin() -> Element {
                     p { class: "help",
                         if reader_ready { "The reader is ready." } else { "The reader is not ready yet. Imports can still be typed in on the review screen." }
                     }
-                    label { "Gemini model" input { value: "{gemini_model}", oninput: move |evt| gemini_model.set(evt.value()) } }
-                    label { "Gemini key" input { r#type: "password", value: "{gemini_key}", autocomplete: "off", placeholder: if gemini_set { "Saved. Leave blank to keep it." } else { "Paste the key" }, oninput: move |evt| gemini_key.set(evt.value()) } }
-                    label { "OpenAI model" input { value: "{openai_model}", oninput: move |evt| openai_model.set(evt.value()) } }
-                    label { "OpenAI key" input { r#type: "password", value: "{openai_key}", autocomplete: "off", placeholder: if openai_set { "Saved. Leave blank to keep it." } else { "Paste the key" }, oninput: move |evt| openai_key.set(evt.value()) } }
-                    label { "Anthropic model" input { value: "{anthropic_model}", oninput: move |evt| anthropic_model.set(evt.value()) } }
-                    label { "Anthropic key" input { r#type: "password", value: "{anthropic_key}", autocomplete: "off", placeholder: if anthropic_set { "Saved. Leave blank to keep it." } else { "Paste the key" }, oninput: move |evt| anthropic_key.set(evt.value()) } }
-                    label { "Local model address" input { value: "{local_url}", oninput: move |evt| local_url.set(evt.value()) } }
-                    label { "Local model name" input { value: "{local_model}", oninput: move |evt| local_model.set(evt.value()) } }
-                    label { "Custom address" input { value: "{custom_url}", oninput: move |evt| custom_url.set(evt.value()) } }
-                    label { "Custom model name" input { value: "{custom_model}", oninput: move |evt| custom_model.set(evt.value()) } }
-                    label { "Custom key" input { r#type: "password", value: "{custom_key}", autocomplete: "off", placeholder: if custom_set { "Saved. Leave blank to keep it." } else { "Paste the key" }, oninput: move |evt| custom_key.set(evt.value()) } }
+                    if provider() == "gemini" {
+                        label { "Gemini model" input { value: "{gemini_model}", oninput: move |evt| gemini_model.set(evt.value()) } }
+                        label { "Gemini key" input { r#type: "password", value: "{gemini_key}", autocomplete: "off", placeholder: if gemini_set { "Saved. Leave blank to keep it." } else { "Paste the key" }, oninput: move |evt| gemini_key.set(evt.value()) } }
+                    }
+                    if provider() == "openai" {
+                        label { "OpenAI model" input { value: "{openai_model}", oninput: move |evt| openai_model.set(evt.value()) } }
+                        label { "OpenAI key" input { r#type: "password", value: "{openai_key}", autocomplete: "off", placeholder: if openai_set { "Saved. Leave blank to keep it." } else { "Paste the key" }, oninput: move |evt| openai_key.set(evt.value()) } }
+                    }
+                    if provider() == "anthropic" {
+                        label { "Anthropic model" input { value: "{anthropic_model}", oninput: move |evt| anthropic_model.set(evt.value()) } }
+                        label { "Anthropic key" input { r#type: "password", value: "{anthropic_key}", autocomplete: "off", placeholder: if anthropic_set { "Saved. Leave blank to keep it." } else { "Paste the key" }, oninput: move |evt| anthropic_key.set(evt.value()) } }
+                    }
+                    if provider() == "local" {
+                        label { "Local model address" input { value: "{local_url}", oninput: move |evt| local_url.set(evt.value()) } }
+                        label { "Local model name" input { value: "{local_model}", oninput: move |evt| local_model.set(evt.value()) } }
+                    }
+                    if provider() == "custom" {
+                        label { "Custom address" input { value: "{custom_url}", oninput: move |evt| custom_url.set(evt.value()) } }
+                        label { "Custom model name" input { value: "{custom_model}", oninput: move |evt| custom_model.set(evt.value()) } }
+                        label { "Custom key" input { r#type: "password", value: "{custom_key}", autocomplete: "off", placeholder: if custom_set { "Saved. Leave blank to keep it." } else { "Paste the key" }, oninput: move |evt| custom_key.set(evt.value()) } }
+                    }
                     label { "Public server address" input { value: "{public_url}", inputmode: "url", oninput: move |evt| public_url.set(evt.value()) } }
                     label { "Instagram cookies, optional"
                         textarea {
@@ -2162,9 +2658,8 @@ pub fn Admin() -> Element {
             }
         }
         }
-        if state.is_admin() {
+        if section == "backup" && state.is_admin() {
         section { class: "admin-block",
-            h2 { "Backup" }
             div { class: "row",
                 button {
                     r#type: "button",
@@ -2192,9 +2687,8 @@ pub fn Admin() -> Element {
             }
         }
         }
-        if state.is_admin() {
+        if section == "failures" && state.is_admin() {
         section { class: "admin-block",
-            h2 { "Import failures" }
             if failed.is_empty() {
                 p { class: "help", "No failed imports right now." }
             } else {
@@ -2255,8 +2749,7 @@ fn CategoryAdmin(mut error: Signal<String>) -> Element {
 
     rsx! {
         section { class: "admin-block",
-            h2 { "Categories" }
-            p { class: "help", "Add the categories this family wants. Turn on Use for meal planning only for the categories that belong on the week." }
+            p { class: "help", "Turn on meal planning only for categories that belong on the week." }
             if orgs.read().len() > 1 {
                 label { "Family unit"
                     select {

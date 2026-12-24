@@ -28,8 +28,12 @@ pub enum Route {
         Add {},
         #[route("/plan")]
         Plan {},
+        #[route("/list")]
+        Grocery {},
         #[route("/admin")]
         Admin {},
+        #[route("/admin/:section")]
+        AdminSection { section: String },
         #[route("/imports/:id")]
         ImportReview { id: String },
         #[route("/recipes/:id")]
@@ -74,8 +78,8 @@ fn Shell() -> Element {
             return;
         }
         let current = route_for_auth.clone();
-        let invite = matches!(current, Route::Invite { .. });
-        if invite {
+        let open_link = matches!(current, Route::Invite { .. });
+        if open_link {
             return;
         }
         if *state.setup_needed.read() && state.user.read().is_none() {
@@ -137,9 +141,12 @@ fn Shell() -> Element {
     rsx! {
         div { class: "shell",
             header { class: "top",
-                Link { class: "brand", to: Route::Home {},
+                Link { class: "brand", to: Route::Home {}, aria_label: "Saveadish",
                     img { src: "/mark.svg", width: "32", height: "32", alt: "" }
-                    "Saveadish"
+                    span { class: "brand-name", "Saveadish" }
+                }
+                if !signed_in && in_saveadish_app() {
+                    a { class: "btn btn-quiet", href: "saveadish://change-server", "Change server" }
                 }
                 if signed_in {
                     p { class: "who", "{display_name}" }
@@ -147,13 +154,17 @@ fn Shell() -> Element {
                         span { class: "desktop-nav",
                             Link { class: "btn btn-quiet", to: Route::Home {}, "Recipes" }
                             Link { class: "btn btn-quiet", to: Route::Plan {}, "This week" }
+                            Link { class: "btn btn-quiet", to: Route::Grocery {}, "List" }
                             Link { class: "btn", to: Route::Add {}, "Add recipe" }
                             if admin {
                                 Link { class: "btn btn-quiet", to: Route::Admin {}, "Admin" }
                             }
                         }
+                        if in_saveadish_app() {
+                            a { class: "btn btn-quiet", href: "saveadish://change-server", "Change server" }
+                        }
                         button {
-                            class: "btn btn-quiet",
+                            class: "btn btn-quiet sign-out",
                             r#type: "button",
                             onclick: move |_| {
                                 spawn(async move {
@@ -190,6 +201,7 @@ fn Shell() -> Element {
                 nav { class: "dock", aria_label: "Main",
                     Link { to: Route::Home {}, "Recipes" }
                     Link { to: Route::Plan {}, "Week" }
+                    Link { to: Route::Grocery {}, "List" }
                     Link { to: Route::Add {}, "Add" }
                     Link { to: Route::Admin {}, "Admin" }
                 }

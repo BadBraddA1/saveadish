@@ -190,19 +190,25 @@ impl Db {
     pub fn recipe_counts_as_meal(&self, recipe_id: i64) -> ApiResult<bool> {
         let categories = self.recipe_categories(recipe_id)?;
         Ok(categories.is_empty()
-            || categories
-                .iter()
-                .any(|item| item.get("meal_plan").and_then(Value::as_bool).unwrap_or(false)))
+            || categories.iter().any(|item| {
+                item.get("meal_plan")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+            }))
     }
 
     pub fn create_category(&self, org_id: i64, name: &str, meal_plan: bool) -> ApiResult<Value> {
         let name = clean_name(name)?;
         let conn = self.conn();
         let exists: Option<i64> = conn
-            .query_row("SELECT id FROM orgs WHERE id = ?", params![org_id], |row| row.get(0))
+            .query_row("SELECT id FROM orgs WHERE id = ?", params![org_id], |row| {
+                row.get(0)
+            })
             .optional()?;
         if exists.is_none() {
-            return Err(ApiError::not_found("That family unit is not on this server."));
+            return Err(ApiError::not_found(
+                "That family unit is not on this server.",
+            ));
         }
         let taken: Option<i64> = conn
             .query_row(
@@ -212,7 +218,9 @@ impl Db {
             )
             .optional()?;
         if taken.is_some() {
-            return Err(ApiError::conflict("That category is already in this family unit."));
+            return Err(ApiError::conflict(
+                "That category is already in this family unit.",
+            ));
         }
         let sort_order: i64 = conn.query_row(
             "SELECT IFNULL(MAX(sort_order), -1) + 1 FROM categories WHERE org_id = ?",
@@ -264,7 +272,9 @@ impl Db {
             )
             .optional()?;
         if taken.is_some() {
-            return Err(ApiError::conflict("That category is already in this family unit."));
+            return Err(ApiError::conflict(
+                "That category is already in this family unit.",
+            ));
         }
         conn.execute(
             "UPDATE categories SET name = ?, meal_plan = ? WHERE id = ?",
@@ -279,7 +289,9 @@ impl Db {
             .conn()
             .execute("DELETE FROM categories WHERE id = ?", params![category_id])?;
         if changed == 0 {
-            return Err(ApiError::not_found("That category is not in this family unit."));
+            return Err(ApiError::not_found(
+                "That category is not in this family unit.",
+            ));
         }
         Ok(())
     }

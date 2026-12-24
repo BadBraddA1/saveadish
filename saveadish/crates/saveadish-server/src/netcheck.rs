@@ -1,10 +1,15 @@
 use std::net::{IpAddr, ToSocketAddrs};
 use url::Url;
 
-const BLOCKED_HOSTS: [&str; 3] = ["localhost", "localhost.localdomain", "metadata.google.internal"];
+const BLOCKED_HOSTS: [&str; 3] = [
+    "localhost",
+    "localhost.localdomain",
+    "metadata.google.internal",
+];
 
 pub fn assert_public_url(raw: &str) -> Result<Url, String> {
-    let parsed = Url::parse(raw).map_err(|_| "Only http and https links can be imported.".to_string())?;
+    let parsed =
+        Url::parse(raw).map_err(|_| "Only http and https links can be imported.".to_string())?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
         return Err("Only http and https links can be imported.".into());
     }

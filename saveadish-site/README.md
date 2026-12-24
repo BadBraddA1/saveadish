@@ -1,8 +1,5 @@
-# Saveadish
+# Saveadish site
 
-Saveadish is a self-hosted family recipe book.
+Public show-off site for Saveadish. It shows sample screens, project updates, and a link to the source.
 
-The public site is coming soon:
-
-- https://saveadish.com
-- https://saveadish.app
+Deploy source is this folder. The family recipe book itself stays at https://saveadish.bradd.us.

@@ -4,12 +4,17 @@ pub mod categories;
 pub mod config;
 pub mod db;
 pub mod error;
+pub mod fetch;
+pub mod grocery;
 pub mod imports;
 pub mod netcheck;
 pub mod orgs;
 pub mod parse_text;
 pub mod plan;
+pub mod reader;
 pub mod routes;
+pub mod social;
+pub mod website;
 
 use crate::config::{Config, OLD_HOST, PUBLIC_HOST};
 use crate::db::Db;
@@ -53,7 +58,10 @@ pub fn app(state: AppState) -> Router {
         .route("/api/login", post(routes::login))
         .route("/api/logout", post(routes::logout))
         .route("/api/me", get(routes::me))
-        .route("/api/recipes", get(routes::list_recipes).post(routes::create_recipe))
+        .route(
+            "/api/recipes",
+            get(routes::list_recipes).post(routes::create_recipe),
+        )
         .route(
             "/api/recipes/{recipe_id}",
             get(routes::read_recipe)
@@ -66,17 +74,39 @@ pub fn app(state: AppState) -> Router {
         .route("/api/plan/slot", put(routes::write_slot))
         .route("/api/plan/move", post(routes::move_meal))
         .route("/api/plan/auto", post(routes::auto_meal_plan))
+        .route(
+            "/api/grocery",
+            get(routes::list_grocery).post(routes::add_grocery),
+        )
+        .route("/api/grocery/from-week", post(routes::grocery_from_week))
+        .route(
+            "/api/grocery/clear-checked",
+            post(routes::clear_checked_grocery),
+        )
+        .route(
+            "/api/grocery/{item_id}",
+            put(routes::update_grocery).delete(routes::remove_grocery),
+        )
         .route("/api/photos/{name}", get(routes::photo))
-        .route("/api/imports", get(routes::list_imports).post(routes::start_import))
+        .route(
+            "/api/imports",
+            get(routes::list_imports).post(routes::start_import),
+        )
         .route("/api/imports/{import_id}", get(routes::read_import))
         .route("/api/export.json", get(routes::export))
         .route("/api/backup.zip", get(routes::download_backup))
-        .route("/api/settings", get(routes::settings).put(routes::save_settings))
+        .route(
+            "/api/settings",
+            get(routes::settings).put(routes::save_settings),
+        )
         .route("/api/users", get(routes::users).post(routes::add_user))
         .route("/api/users/{user_id}", put(routes::update_user))
         .route("/api/orgs", get(routes::list_orgs).post(routes::add_org))
         .route("/api/orgs/{org_id}", put(routes::rename_org))
-        .route("/api/categories", get(routes::list_categories).post(routes::add_category))
+        .route(
+            "/api/categories",
+            get(routes::list_categories).post(routes::add_category),
+        )
         .route(
             "/api/categories/{category_id}",
             put(routes::update_category).delete(routes::remove_category),
@@ -86,6 +116,14 @@ pub fn app(state: AppState) -> Router {
         .route(
             "/api/invites/{token}",
             get(routes::invite_info).post(routes::accept_invite),
+        )
+        .route(
+            "/.well-known/apple-app-site-association",
+            get(routes::apple_app_site_association),
+        )
+        .route(
+            "/apple-app-site-association",
+            get(routes::apple_app_site_association),
         )
         .fallback(routes::spa)
         .layer(middleware::from_fn(gate))
@@ -102,7 +140,11 @@ async fn gate(request: Request, next: Next) -> Response {
         .next()
         .unwrap_or("")
         .to_lowercase();
-    if host == OLD_HOST {
+    let incoming = request.uri().path().to_string();
+    if host == OLD_HOST
+        && incoming != "/.well-known/apple-app-site-association"
+        && incoming != "/apple-app-site-association"
+    {
         let path = request.uri().path();
         let query = request
             .uri()
@@ -115,10 +157,9 @@ async fn gate(request: Request, next: Next) -> Response {
     let path = request.uri().path().to_string();
     let mut response = next.run(request).await;
     if !path.starts_with("/api/") {
-        response.headers_mut().insert(
-            header::CACHE_CONTROL,
-            HeaderValue::from_static("no-store"),
-        );
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
     response
 }

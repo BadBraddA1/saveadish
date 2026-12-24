@@ -1,5 +1,7 @@
 use regex::Regex;
-use saveadish_core::{parse_ingredient_line, parse_servings_count, parse_step_line, Ingredient, RecipeDraft, Step};
+use saveadish_core::{
+    parse_ingredient_line, parse_servings_count, parse_step_line, Ingredient, RecipeDraft, Step,
+};
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 
@@ -47,7 +49,11 @@ pub fn heuristic_recipe(text: &str) -> RecipeDraft {
         }
     }
     if ingredients.is_empty() && steps.is_empty() {
-        if let Some(split_at) = lines.iter().skip(1).position(|line| starts_with_amount(line)) {
+        if let Some(split_at) = lines
+            .iter()
+            .skip(1)
+            .position(|line| starts_with_amount(line))
+        {
             let rest = &lines[1..];
             let mut mode = "ingredients";
             for line in rest {
@@ -98,11 +104,113 @@ pub fn normalize_draft(mut draft: RecipeDraft) -> RecipeDraft {
         draft.warnings.push("Add a title before saving.".into());
     }
     if draft.ingredients.is_empty() || draft.steps.is_empty() {
-        draft.warnings.push(
-            "Ingredients or steps are incomplete. Fill the gaps before saving.".into(),
-        );
+        draft
+            .warnings
+            .push("Ingredients or steps are incomplete. Fill the gaps before saving.".into());
     }
     draft
+}
+
+pub fn draft_from_reader(data: &Value, fallback: &RecipeDraft) -> RecipeDraft {
+    let mut draft = fallback.clone();
+    for (key, slot) in [
+        ("title", &mut draft.title),
+        ("servings", &mut draft.servings),
+        ("prep_time", &mut draft.prep_time),
+        ("cook_time", &mut draft.cook_time),
+        ("total_time", &mut draft.total_time),
+        ("notes", &mut draft.notes),
+    ] {
+        let text = text_field(data.get(key));
+        if !text.is_empty() {
+            *slot = text;
+        }
+    }
+    let ingredients = parse_ingredients_value(data.get("ingredients"));
+    if !ingredients.is_empty() {
+        draft.ingredients = ingredients;
+    }
+    let steps = parse_steps_value(data.get("steps"));
+    if !steps.is_empty() {
+        draft.steps = steps;
+    }
+    let tags = parse_tags_value(data.get("tags"));
+    if !tags.is_empty() {
+        draft.tags = tags;
+    }
+    if let Some(warnings) = data.get("warnings") {
+        let extra = string_list(warnings);
+        for warning in extra {
+            if !draft.warnings.iter().any(|item| item == &warning) {
+                draft.warnings.push(warning);
+            }
+        }
+    }
+    if draft.servings_count.is_none() {
+        draft.servings_count = parse_servings_count(&draft.servings);
+    }
+    draft
+}
+
+pub fn extract_json_object(text: &str) -> Result<Value, String> {
+    let mut text = text.trim().to_string();
+    if text.starts_with("```") {
+        text = text.trim_start_matches('`').to_string();
+        if let Some(rest) = text.strip_prefix("json") {
+            text = rest.to_string();
+        }
+        if let Some(end) = text.rfind("```") {
+            text = text[..end].to_string();
+        }
+        text = text.trim().to_string();
+    }
+    let start = text
+        .find('{')
+        .ok_or_else(|| "The reader did not return a recipe.".to_string())?;
+    let end = text
+        .rfind('}')
+        .ok_or_else(|| "The reader did not return a recipe.".to_string())?;
+    if end < start {
+        return Err("The reader did not return a recipe.".into());
+    }
+    let data: Value = serde_json::from_str(&text[start..=end])
+        .map_err(|_| "The reader did not return a recipe.".to_string())?;
+    if data.is_object() {
+        Ok(data)
+    } else {
+        Err("The reader did not return a recipe.".into())
+    }
+}
+
+fn text_field(value: Option<&Value>) -> String {
+    match value {
+        Some(Value::String(text)) => text.trim().to_string(),
+        Some(Value::Number(number)) => number.to_string(),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| text_field(Some(item)))
+            .filter(|item| !item.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
+    }
+}
+
+fn string_list(value: &Value) -> Vec<String> {
+    match value {
+        Value::String(text) => text
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_string)
+            .collect(),
+        Value::Array(items) => items
+            .iter()
+            .map(|item| text_field(Some(item)))
+            .filter(|item| !item.is_empty())
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 pub fn draft_to_value(draft: &RecipeDraft) -> Value {
@@ -300,7 +408,10 @@ fn coerce_step(mut step: Step) -> Option<Step> {
 
 fn clean_lines(text: &str) -> Vec<String> {
     text.lines()
-        .map(|line| line.trim_matches(|ch| ch == ' ' || ch == '\t' || ch == '-' || ch == '•' || ch == '*').to_string())
+        .map(|line| {
+            line.trim_matches(|ch| ch == ' ' || ch == '\t' || ch == '-' || ch == '•' || ch == '*')
+                .to_string()
+        })
         .filter(|line| !line.is_empty())
         .collect()
 }

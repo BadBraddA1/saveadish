@@ -10,6 +10,9 @@
 		A10000000000000000000001 /* SaveadishApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000011 /* SaveadishApp.swift */; };
 		A10000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000012 /* ContentView.swift */; };
 		A10000000000000000000003 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000013 /* Assets.xcassets */; };
+		A10000000000000000000004 /* BookWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000015 /* BookWebView.swift */; };
+		A10000000000000000000005 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000016 /* PrivacyInfo.xcprivacy */; };
+		A10000000000000000000006 /* SaveadishLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000017 /* SaveadishLink.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -18,6 +21,11 @@
 		A10000000000000000000012 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A10000000000000000000013 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A10000000000000000000014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A10000000000000000000015 /* BookWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookWebView.swift; sourceTree = "<group>"; };
+		A10000000000000000000016 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		A10000000000000000000017 /* SaveadishLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveadishLink.swift; sourceTree = "<group>"; };
+		A10000000000000000000018 /* Saveadish.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Saveadish.entitlements; sourceTree = "<group>"; };
+		A10000000000000000000019 /* SaveadishDebug.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SaveadishDebug.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -36,7 +44,12 @@
 			children = (
 				A10000000000000000000011 /* SaveadishApp.swift */,
 				A10000000000000000000012 /* ContentView.swift */,
+				A10000000000000000000015 /* BookWebView.swift */,
+				A10000000000000000000017 /* SaveadishLink.swift */,
+				A10000000000000000000018 /* Saveadish.entitlements */,
+				A10000000000000000000019 /* SaveadishDebug.entitlements */,
 				A10000000000000000000013 /* Assets.xcassets */,
+				A10000000000000000000016 /* PrivacyInfo.xcprivacy */,
 				A10000000000000000000014 /* Info.plist */,
 			);
 			path = Saveadish;
@@ -117,6 +130,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000003 /* Assets.xcassets in Resources */,
+				A10000000000000000000005 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -129,6 +143,8 @@
 			files = (
 				A10000000000000000000001 /* SaveadishApp.swift in Sources */,
 				A10000000000000000000002 /* ContentView.swift in Sources */,
+				A10000000000000000000004 /* BookWebView.swift in Sources */,
+				A10000000000000000000006 /* SaveadishLink.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -176,8 +192,9 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Saveadish/SaveadishDebug.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = F5HPRRCC5H;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Saveadish/Info.plist;
@@ -200,8 +217,9 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Saveadish/Saveadish.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = F5HPRRCC5H;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Saveadish/Info.plist;

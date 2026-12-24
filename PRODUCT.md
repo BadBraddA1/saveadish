@@ -36,7 +36,7 @@ The server runs at home and is reached over HTTPS, the same way the family alrea
 - One login per family member, shared family recipe book.
 - Google Gemini is the favorite AI reader. The install can also use a local model, OpenAI, Anthropic, or a custom compatible address. Keys stay on the server.
 - The book records which recipes were cooked and when, plans the week's meals, fills empty days from recipes that have not been cooked lately, and still lets a person move a meal.
-- Pantry tracking and shopping lists are out of the first version.
+- Each family unit can keep one shared plain grocery list. People can type items, check them off, and optionally copy this week's planned meals onto the list. Pantry tracking and inventory stay out.
 - Cook mode walks through one step at a time and keeps the screen on only when the cook turns that on.
 - App Store and Play Store listing happens after the family has used the apps.
 - Product name was not chosen. The working name in the interface is Family Recipes.

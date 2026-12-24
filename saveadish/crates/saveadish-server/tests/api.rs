@@ -81,7 +81,7 @@ async fn setup_admin(app: &TestApp) -> String {
 }
 
 async fn wait_for_import(app: &TestApp, token: &str, import_id: &str) -> Value {
-    for _ in 0..80 {
+    for _ in 0..160 {
         let (status, body, _) = app
             .json("GET", &format!("/api/imports/{import_id}"), None, Some(token))
             .await;
@@ -758,4 +758,281 @@ async fn backup_and_ssrf() {
     assert_eq!(job["status"], "failed", "{job}");
     let error = job["error"].as_str().unwrap_or("").to_lowercase();
     assert!(error.contains("private") || error.contains("public"), "{job}");
+}
+
+#[tokio::test]
+async fn photo_import_waits_for_review_without_a_reader() {
+    let app = TestApp::new().await;
+    let token = setup_admin(&app).await;
+    let mut jpeg = Vec::new();
+    let image = image::RgbImage::from_pixel(8, 8, image::Rgb([200, 80, 40]));
+    image
+        .write_to(&mut std::io::Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+        .unwrap();
+    let boundary = "saveadish-photo-boundary";
+    let mut body = Vec::new();
+    body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+    body.extend_from_slice(b"Content-Disposition: form-data; name=\"photo\"; filename=\"card.jpg\"\r\n");
+    body.extend_from_slice(b"Content-Type: image/jpeg\r\n\r\n");
+    body.extend_from_slice(&jpeg);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/imports")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(body))
+        .unwrap();
+    let response = app.router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let started: Value = serde_json::from_slice(&bytes).unwrap();
+    let job = wait_for_import(&app, &token, started["import"]["id"].as_str().unwrap()).await;
+    assert_eq!(job["status"], "review", "{job}");
+    assert_eq!(job["draft"]["source_name"], "Photo");
+    assert!(job["draft"]["photo_name"].as_str().unwrap_or("").ends_with(".jpg"));
+    let warnings = job["draft"]["warnings"].as_array().cloned().unwrap_or_default();
+    assert!(warnings.iter().any(|item| item.as_str().unwrap_or("").contains("reader")));
+}
+
+#[tokio::test]
+async fn invite_links_open_the_family_server() {
+    let app = TestApp::new().await;
+    let token = setup_admin(&app).await;
+    let (status, _, _) = app
+        .json(
+            "PUT",
+            "/api/settings",
+            Some(json!({"public_url": "https://saveadish.com"})),
+            Some(&token),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/invites")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::HOST, "saveadish.bradd.us")
+        .header("x-forwarded-proto", "https")
+        .body(Body::from(
+            serde_json::to_vec(&json!({"display_name": "Nina", "username": "nina"})).unwrap(),
+        ))
+        .unwrap();
+    let response = app.router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    let link = body["link"].as_str().unwrap();
+    let invite_token = body["token"].as_str().unwrap().to_string();
+    assert!(link.starts_with("https://saveadish.bradd.us/invite/"), "{body}");
+    assert!(invite_token.len() >= 40, "{invite_token}");
+    assert_eq!(body["server"], "https://saveadish.bradd.us");
+    assert!(body["app_link"]
+        .as_str()
+        .unwrap()
+        .starts_with("saveadish://invite/"));
+    assert!(body.get("phone_link").is_none());
+
+    let (status, info, _) = app
+        .json("GET", &format!("/api/invites/{invite_token}"), None, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{info}");
+    assert_eq!(info["display_name"], "Nina");
+    assert_eq!(info["kind"], "join");
+
+    let (status, joined, _) = app
+        .json(
+            "POST",
+            &format!("/api/invites/{invite_token}"),
+            Some(json!({"password": "nina-family-pass"})),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{joined}");
+    assert_eq!(joined["user"]["username"], "nina");
+
+    let (status, _, _) = app
+        .json(
+            "POST",
+            &format!("/api/invites/{invite_token}"),
+            Some(json!({"password": "nina-family-pass"})),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _, _) = app
+        .json("GET", &format!("/api/invites/{invite_token}"), None, None)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let request = Request::builder()
+        .uri("/.well-known/apple-app-site-association")
+        .body(Body::empty())
+        .unwrap();
+    let response = app.router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get(header::CONTENT_TYPE).unwrap(),
+        "application/json"
+    );
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let aasa: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        aasa["applinks"]["details"][0]["appIDs"][0],
+        "F5HPRRCC5H.us.saveadish.app"
+    );
+}
+
+#[tokio::test]
+async fn shared_family_grocery_list() {
+    let app = TestApp::new().await;
+    let admin = setup_admin(&app).await;
+
+    let (status, _, _) = app.json("GET", "/api/grocery", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, body, _) = app.json("GET", "/api/grocery", None, Some(&admin)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["items"].as_array().unwrap().is_empty());
+
+    let (status, body, _) = app
+        .json(
+            "POST",
+            "/api/grocery",
+            Some(json!({"text": "  milk  "})),
+            Some(&admin),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["item"]["text"], "milk");
+    assert_eq!(body["item"]["checked"], false);
+    let milk_id = body["item"]["id"].as_i64().unwrap();
+
+    let (status, body, _) = app
+        .json(
+            "PUT",
+            &format!("/api/grocery/{milk_id}"),
+            Some(json!({"checked": true})),
+            Some(&admin),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["item"]["checked"], true);
+
+    let (status, body, _) = app
+        .json(
+            "POST",
+            "/api/recipes",
+            Some(json!({
+                "title": "Tomato Soup",
+                "ingredients": ["2 cups tomatoes", "milk"],
+                "steps": ["Simmer."]
+            })),
+            Some(&admin),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let soup_id = body["recipe"]["id"].as_i64().unwrap();
+    let (status, _, _) = app
+        .json(
+            "PUT",
+            "/api/plan/slot",
+            Some(json!({"week_start": "2026-12-20", "day": 1, "recipe_id": soup_id})),
+            Some(&admin),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, body, _) = app
+        .json(
+            "POST",
+            "/api/grocery/from-week",
+            Some(json!({"week_start": "2026-12-23"})),
+            Some(&admin),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["added"], 1);
+    let texts: Vec<&str> = body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["text"].as_str())
+        .collect();
+    assert!(texts.contains(&"milk"));
+    assert!(texts.iter().any(|text| text.contains("tomatoes")));
+
+    let tomato_id = body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["text"].as_str().unwrap_or("").contains("tomatoes"))
+        .and_then(|item| item["id"].as_i64())
+        .unwrap();
+
+    let (status, body, _) = app
+        .json("POST", "/api/grocery/clear-checked", Some(json!({})), Some(&admin))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["cleared"], 1);
+    assert!(!body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|item| item["text"] == "milk"));
+
+    let (status, body, _) = app
+        .json("POST", "/api/orgs", Some(json!({"name": "Other family"})), Some(&admin))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let other_org = body["org"]["id"].as_i64().unwrap();
+    let (status, _, _) = app
+        .json(
+            "POST",
+            "/api/users",
+            Some(json!({
+                "username": "other",
+                "display_name": "Other",
+                "password": "other-family-pass",
+                "org_id": other_org
+            })),
+            Some(&admin),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, body, _) = app
+        .json(
+            "POST",
+            "/api/login",
+            Some(json!({"username": "other", "password": "other-family-pass"})),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let other = body["token"].as_str().unwrap().to_string();
+
+    let (status, body, _) = app.json("GET", "/api/grocery", None, Some(&other)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["items"].as_array().unwrap().is_empty());
+
+    let (status, _, _) = app
+        .json("GET", "/api/grocery?org=1", None, Some(&other))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, _, _) = app
+        .json(
+            "PUT",
+            &format!("/api/grocery/{tomato_id}"),
+            Some(json!({"checked": true})),
+            Some(&other),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
 }

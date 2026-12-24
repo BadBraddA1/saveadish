@@ -1,7 +1,9 @@
 use crate::auth::{hash_password, import_id, invite_token, session_token, verify_password};
 use crate::config::{ensure_dirs, Config, SESSION_DAYS};
 use crate::error::{ApiError, ApiResult};
-use crate::parse_text::{parse_ingredients_value, parse_steps_value, parse_tags_value, servings_label};
+use crate::parse_text::{
+    parse_ingredients_value, parse_steps_value, parse_tags_value, servings_label,
+};
 use chrono::{Duration, Local, SecondsFormat, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
 use saveadish_core::{
@@ -25,6 +27,18 @@ pub struct User {
     pub role: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct InviteRecord {
+    pub spent: bool,
+    pub expires_at: String,
+    pub used_by: Option<i64>,
+    pub kind: String,
+    pub display_name: String,
+    pub username: String,
+    pub user_id: Option<i64>,
+    pub org_id: Option<i64>,
 }
 
 impl Db {
@@ -145,13 +159,20 @@ impl Db {
         add_column(&conn, "ingredients", "unit", "TEXT")?;
         add_column(&conn, "ingredients", "item", "TEXT")?;
         add_column(&conn, "ingredients", "prep", "TEXT")?;
-        add_column(&conn, "ingredients", "optional", "INTEGER NOT NULL DEFAULT 0")?;
+        add_column(
+            &conn,
+            "ingredients",
+            "optional",
+            "INTEGER NOT NULL DEFAULT 0",
+        )?;
         add_column(&conn, "ingredients", "original", "TEXT")?;
         add_column(&conn, "steps", "timer_minutes", "REAL")?;
         migrate_structured(&conn)?;
         drop(conn);
         crate::orgs::migrate(self)?;
         crate::categories::migrate(self)?;
+        crate::grocery::migrate(self)?;
+        self.migrate_invites()?;
         Ok(())
     }
 
@@ -170,7 +191,9 @@ impl Db {
     ) -> ApiResult<User> {
         let username = username.trim().to_lowercase();
         if username.is_empty() || password.is_empty() {
-            return Err(ApiError::bad_request("A username and password are required."));
+            return Err(ApiError::bad_request(
+                "A username and password are required.",
+            ));
         }
         if password.len() < 8 {
             return Err(ApiError::bad_request(
@@ -282,12 +305,7 @@ impl Db {
         let conn = self.conn();
         conn.execute(
             "INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-            params![
-                token,
-                user_id,
-                stamp(created),
-                stamp(expires)
-            ],
+            params![token, user_id, stamp(created), stamp(expires)],
         )?;
         Ok(token)
     }
@@ -371,7 +389,12 @@ impl Db {
         self.list_recipes_filtered(query, tag, "")
     }
 
-    pub fn list_recipes_filtered(&self, query: &str, tag: &str, category: &str) -> ApiResult<Vec<Value>> {
+    pub fn list_recipes_filtered(
+        &self,
+        query: &str,
+        tag: &str,
+        category: &str,
+    ) -> ApiResult<Vec<Value>> {
         let conn = self.conn();
         let mut sql = String::from("SELECT id FROM recipes");
         let mut clauses = Vec::new();
@@ -381,7 +404,14 @@ impl Db {
                 "(title LIKE ? OR notes LIKE ? OR source_name LIKE ? OR id IN (SELECT recipe_id FROM ingredients WHERE text LIKE ? OR IFNULL(original,'') LIKE ? OR IFNULL(item,'') LIKE ?))",
             );
             let like = format!("%{query}%");
-            args.extend([like.clone(), like.clone(), like.clone(), like.clone(), like.clone(), like]);
+            args.extend([
+                like.clone(),
+                like.clone(),
+                like.clone(),
+                like.clone(),
+                like.clone(),
+                like,
+            ]);
         }
         if !tag.is_empty() {
             clauses.push(
@@ -494,7 +524,8 @@ impl Db {
             servings = format_servings(target, &label);
         }
 
-        let ingredient_lines: Vec<String> = ingredients.iter().map(Ingredient::display_line).collect();
+        let ingredient_lines: Vec<String> =
+            ingredients.iter().map(Ingredient::display_line).collect();
         let step_lines: Vec<String> = steps.iter().map(|step| step.text.clone()).collect();
         let last_cooked = cooked.unwrap_or_default();
         let photo_url = if row.photo_name.is_empty() {
@@ -532,7 +563,12 @@ impl Db {
         })))
     }
 
-    pub fn save_recipe(&self, data: &Value, user_id: i64, recipe_id: Option<i64>) -> ApiResult<Value> {
+    pub fn save_recipe(
+        &self,
+        data: &Value,
+        user_id: i64,
+        recipe_id: Option<i64>,
+    ) -> ApiResult<Value> {
         let title = data
             .get("title")
             .and_then(Value::as_str)
@@ -554,7 +590,9 @@ impl Db {
             .trim()
             .to_string();
         if !photo_name.is_empty()
-            && (photo_name.contains('/') || photo_name.contains('\\') || photo_name.starts_with('.'))
+            && (photo_name.contains('/')
+                || photo_name.contains('\\')
+                || photo_name.starts_with('.'))
         {
             return Err(ApiError::bad_request("That photo name is not allowed."));
         }
@@ -622,7 +660,10 @@ impl Db {
                     recipe_id
                 ],
             )?;
-            conn.execute("DELETE FROM ingredients WHERE recipe_id = ?", params![recipe_id])?;
+            conn.execute(
+                "DELETE FROM ingredients WHERE recipe_id = ?",
+                params![recipe_id],
+            )?;
             conn.execute("DELETE FROM steps WHERE recipe_id = ?", params![recipe_id])?;
             recipe_id
         } else {
@@ -834,34 +875,140 @@ impl Db {
         Ok(rows.filter_map(Result::ok).collect())
     }
 
+    fn migrate_invites(&self) -> ApiResult<()> {
+        let conn = self.conn();
+        add_column(&conn, "invites", "kind", "TEXT NOT NULL DEFAULT 'join'")?;
+        add_column(&conn, "invites", "display_name", "TEXT NOT NULL DEFAULT ''")?;
+        add_column(&conn, "invites", "username", "TEXT NOT NULL DEFAULT ''")?;
+        add_column(&conn, "invites", "user_id", "INTEGER REFERENCES users(id)")?;
+        Ok(())
+    }
+
     pub fn create_invite(&self, user_id: i64) -> ApiResult<String> {
+        self.create_join_invite(user_id, 0, "", "")
+    }
+
+    pub fn create_join_invite(
+        &self,
+        created_by: i64,
+        org_id: i64,
+        display_name: &str,
+        username: &str,
+    ) -> ApiResult<String> {
+        let display_name = display_name.trim();
+        let username = username.trim().to_lowercase();
+        if display_name.is_empty() || username.is_empty() {
+            return Err(ApiError::bad_request(
+                "A name and username are required for the invite.",
+            ));
+        }
+        if self.get_user_by_username(&username)?.is_some() {
+            return Err(ApiError::bad_request("That username is already taken."));
+        }
+        self.insert_invite(
+            created_by,
+            org_id,
+            "join",
+            display_name,
+            &username,
+            None,
+        )
+    }
+
+    pub fn create_signin_invite(
+        &self,
+        created_by: i64,
+        org_id: i64,
+        user_id: i64,
+    ) -> ApiResult<String> {
+        let user = self
+            .get_user(user_id)?
+            .ok_or_else(|| ApiError::not_found("That person is not in the book."))?;
+        if self.user_disabled(user_id)? {
+            return Err(ApiError::bad_request("That account is turned off."));
+        }
+        self.insert_invite(
+            created_by,
+            org_id,
+            "signin",
+            &user.display_name,
+            &user.username,
+            Some(user_id),
+        )
+    }
+
+    fn insert_invite(
+        &self,
+        created_by: i64,
+        org_id: i64,
+        kind: &str,
+        display_name: &str,
+        username: &str,
+        user_id: Option<i64>,
+    ) -> ApiResult<String> {
         let token = invite_token();
         let created = Utc::now();
         let expires = created + Duration::days(14);
         self.conn().execute(
-            "INSERT INTO invites (token, created_by, created_at, expires_at) VALUES (?, ?, ?, ?)",
-            params![token, user_id, stamp(created), stamp(expires)],
+            "INSERT INTO invites (token, created_by, created_at, expires_at, org_id, kind, display_name, username, user_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            params![
+                token,
+                created_by,
+                stamp(created),
+                stamp(expires),
+                if org_id == 0 { None } else { Some(org_id) },
+                kind,
+                display_name,
+                username,
+                user_id
+            ],
         )?;
         Ok(token)
     }
 
     pub fn get_invite(&self, token: &str) -> ApiResult<Option<(bool,)>> {
+        Ok(self.invite_record(token)?.map(|invite| (invite.spent,)))
+    }
+
+    pub fn invite_record(&self, token: &str) -> ApiResult<Option<InviteRecord>> {
         let conn = self.conn();
         let row = conn
             .query_row(
-                "SELECT expires_at, used_by FROM invites WHERE token = ?",
+                "SELECT expires_at, used_by, IFNULL(kind, 'join'), IFNULL(display_name, ''),
+                        IFNULL(username, ''), user_id, org_id
+                 FROM invites WHERE token = ?",
                 params![token],
-                |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<i64>>(1)?)),
+                |row| {
+                    Ok(InviteRecord {
+                        spent: false,
+                        expires_at: row.get(0)?,
+                        used_by: row.get(1)?,
+                        kind: row.get(2)?,
+                        display_name: row.get(3)?,
+                        username: row.get(4)?,
+                        user_id: row.get(5)?,
+                        org_id: row.get(6)?,
+                    })
+                },
             )
             .optional()?;
-        Ok(row.map(|(expires_at, used_by)| (expires_at < now() || used_by.is_some(),)))
+        Ok(row.map(|mut invite| {
+            invite.spent = invite.expires_at < now()
+                || invite.used_by.is_some()
+                || invite.username.trim().is_empty();
+            invite
+        }))
     }
 
     pub fn use_invite(&self, token: &str, user_id: i64) -> ApiResult<()> {
-        self.conn().execute(
-            "UPDATE invites SET used_by = ? WHERE token = ?",
-            params![user_id, token],
+        let changed = self.conn().execute(
+            "UPDATE invites SET used_by = ? WHERE token = ? AND used_by IS NULL AND expires_at >= ?",
+            params![user_id, token, now()],
         )?;
+        if changed == 0 {
+            return Err(ApiError::not_found("That invite is no longer good."));
+        }
         Ok(())
     }
 
@@ -880,7 +1027,9 @@ impl Db {
         let conn = self.conn();
         let mut stmt =
             conn.prepare("SELECT recipe_id, MAX(cooked_on) FROM cooks GROUP BY recipe_id")?;
-        let rows = stmt.query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)))?;
+        let rows = stmt.query_map([], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })?;
         Ok(rows.filter_map(Result::ok).collect())
     }
 
@@ -1000,7 +1149,8 @@ fn column_exists(conn: &Connection, table: &str, column: &str) -> ApiResult<bool
 
 fn migrate_structured(conn: &Connection) -> ApiResult<()> {
     {
-        let mut stmt = conn.prepare("SELECT id, servings, servings_count, servings_label FROM recipes")?;
+        let mut stmt =
+            conn.prepare("SELECT id, servings, servings_count, servings_label FROM recipes")?;
         let rows = stmt.query_map([], |row| {
             Ok((
                 row.get::<_, i64>(0)?,
@@ -1024,9 +1174,8 @@ fn migrate_structured(conn: &Connection) -> ApiResult<()> {
         }
     }
     {
-        let mut stmt = conn.prepare(
-            "SELECT id, text, amount, unit, item, prep, original FROM ingredients",
-        )?;
+        let mut stmt =
+            conn.prepare("SELECT id, text, amount, unit, item, prep, original FROM ingredients")?;
         let rows = stmt.query_map([], |row| {
             Ok((
                 row.get::<_, i64>(0)?,
@@ -1122,7 +1271,9 @@ fn load_ingredients(conn: &Connection, recipe_id: i64) -> ApiResult<Vec<Ingredie
     let mut ingredients = Vec::new();
     for row in rows {
         let (text, amount, unit, item, prep, optional, original) = row?;
-        let original = original.filter(|value| !value.trim().is_empty()).unwrap_or(text);
+        let original = original
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or(text);
         let mut ingredient = Ingredient {
             amount: amount.unwrap_or_default(),
             unit: unit.unwrap_or_default(),
@@ -1146,8 +1297,8 @@ fn load_ingredients(conn: &Connection, recipe_id: i64) -> ApiResult<Vec<Ingredie
 }
 
 fn load_steps(conn: &Connection, recipe_id: i64) -> ApiResult<Vec<Step>> {
-    let mut stmt =
-        conn.prepare("SELECT text, timer_minutes FROM steps WHERE recipe_id = ? ORDER BY position")?;
+    let mut stmt = conn
+        .prepare("SELECT text, timer_minutes FROM steps WHERE recipe_id = ? ORDER BY position")?;
     let rows = stmt.query_map(params![recipe_id], |row| {
         Ok((row.get::<_, String>(0)?, row.get::<_, Option<f64>>(1)?))
     })?;
@@ -1187,12 +1338,14 @@ fn set_tags(conn: &Connection, recipe_id: i64, tags: &[String]) -> ApiResult<()>
         if name.is_empty() {
             continue;
         }
-        conn.execute("INSERT OR IGNORE INTO tags (name) VALUES (?)", params![name])?;
-        let tag_id: i64 = conn.query_row(
-            "SELECT id FROM tags WHERE name = ?",
+        conn.execute(
+            "INSERT OR IGNORE INTO tags (name) VALUES (?)",
             params![name],
-            |row| row.get(0),
         )?;
+        let tag_id: i64 =
+            conn.query_row("SELECT id FROM tags WHERE name = ?", params![name], |row| {
+                row.get(0)
+            })?;
         conn.execute(
             "INSERT OR IGNORE INTO recipe_tags (recipe_id, tag_id) VALUES (?, ?)",
             params![recipe_id, tag_id],

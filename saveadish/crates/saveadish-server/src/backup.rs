@@ -25,7 +25,8 @@ pub fn backup_zip(db: &Db) -> ApiResult<Vec<u8>> {
     let mut cursor = Cursor::new(Vec::new());
     {
         let mut archive = ZipWriter::new(&mut cursor);
-        let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let options =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         if db.config.db_path.exists() {
             archive
                 .start_file("recipes.sqlite", options)
@@ -41,7 +42,9 @@ pub fn backup_zip(db: &Db) -> ApiResult<Vec<u8>> {
                 if path.extension().and_then(|ext| ext.to_str()) == Some("jpg") {
                     let name = format!(
                         "photos/{}",
-                        path.file_name().and_then(|name| name.to_str()).unwrap_or("photo.jpg")
+                        path.file_name()
+                            .and_then(|name| name.to_str())
+                            .unwrap_or("photo.jpg")
                     );
                     archive
                         .start_file(name, options)
@@ -68,7 +71,12 @@ pub fn backup_zip(db: &Db) -> ApiResult<Vec<u8>> {
 pub fn printable(recipe: &Value) -> String {
     let title = escape(recipe.get("title").and_then(Value::as_str).unwrap_or(""));
     let servings = escape(recipe.get("servings").and_then(Value::as_str).unwrap_or(""));
-    let total_time = escape(recipe.get("total_time").and_then(Value::as_str).unwrap_or(""));
+    let total_time = escape(
+        recipe
+            .get("total_time")
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+    );
     let notes = escape(recipe.get("notes").and_then(Value::as_str).unwrap_or(""));
     let photo = recipe
         .get("photo_url")
@@ -138,7 +146,11 @@ fn line_items(recipe: &Value, lines_key: &str, fallback_key: &str) -> String {
                         .as_str()
                         .map(str::to_string)
                         .or_else(|| item.get("text").and_then(Value::as_str).map(str::to_string))
-                        .or_else(|| item.get("original").and_then(Value::as_str).map(str::to_string))
+                        .or_else(|| {
+                            item.get("original")
+                                .and_then(Value::as_str)
+                                .map(str::to_string)
+                        })
                         .unwrap_or_default();
                     format!("<li>{}</li>", escape(&text))
                 })

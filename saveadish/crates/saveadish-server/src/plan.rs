@@ -104,7 +104,13 @@ pub fn set_slot(
         if db.get_recipe(recipe_id)?.is_none() {
             return Err(ApiError::not_found("That recipe is not in the book."));
         }
-        db.set_slot(org_id, &start.format("%Y-%m-%d").to_string(), day, slot, recipe_id)?;
+        db.set_slot(
+            org_id,
+            &start.format("%Y-%m-%d").to_string(),
+            day,
+            slot,
+            recipe_id,
+        )?;
     } else {
         db.clear_slot(org_id, &start.format("%Y-%m-%d").to_string(), day, slot)?;
     }
@@ -143,14 +149,23 @@ pub fn move_slot(
     get_plan(db, org_id, start)
 }
 
-pub fn auto_plan(db: &Db, user: &crate::db::User, org_id: i64, start: NaiveDate) -> ApiResult<Value> {
+pub fn auto_plan(
+    db: &Db,
+    user: &crate::db::User,
+    org_id: i64,
+    start: NaiveDate,
+) -> ApiResult<Value> {
     let start = week_start(start);
     let plan = get_plan(db, org_id, start)?;
     let mut empty = Vec::new();
     let mut already = Vec::new();
     for day in plan["days"].as_array().unwrap_or(&Vec::new()) {
         let day_num = day.get("day").and_then(Value::as_i64).unwrap_or(0);
-        for meal in day.get("meals").and_then(Value::as_array).unwrap_or(&Vec::new()) {
+        for meal in day
+            .get("meals")
+            .and_then(Value::as_array)
+            .unwrap_or(&Vec::new())
+        {
             let slot = meal.get("slot").and_then(Value::as_i64).unwrap_or(0);
             if let Some(id) = meal.pointer("/recipe/id").and_then(Value::as_i64) {
                 already.push(id);
@@ -175,7 +190,11 @@ pub fn auto_plan(db: &Db, user: &crate::db::User, org_id: i64, start: NaiveDate)
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_lowercase();
-        ranked.push((age_days(last.get(&id).map(String::as_str), today), title, id));
+        ranked.push((
+            age_days(last.get(&id).map(String::as_str), today),
+            title,
+            id,
+        ));
     }
     ranked.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
     let mut filled = Vec::new();
@@ -190,7 +209,12 @@ pub fn auto_plan(db: &Db, user: &crate::db::User, org_id: i64, start: NaiveDate)
     Ok(result)
 }
 
-pub fn log_cook(db: &Db, recipe_id: i64, user_id: i64, cooked_on: Option<&str>) -> ApiResult<Value> {
+pub fn log_cook(
+    db: &Db,
+    recipe_id: i64,
+    user_id: i64,
+    cooked_on: Option<&str>,
+) -> ApiResult<Value> {
     let day = cooked_on
         .map(str::trim)
         .filter(|value| !value.is_empty())

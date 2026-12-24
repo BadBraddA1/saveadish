@@ -2,6 +2,7 @@ use crate::backup::{backup_zip, export_json, printable};
 use crate::config::{APP_NAME, COOKIE_NAME, GEMINI_MODEL, MAX_UPLOAD_BYTES};
 use crate::db::{public_import, Db, User};
 use crate::error::{ApiError, ApiResult};
+use crate::grocery;
 use crate::imports::{save_payload, save_upload};
 use crate::plan;
 use crate::AppState;
@@ -29,6 +30,11 @@ pub struct ServingsQuery {
 #[derive(Deserialize, Default)]
 pub struct WeekQuery {
     week: Option<String>,
+    org: Option<i64>,
+}
+
+#[derive(Deserialize, Default)]
+pub struct GroceryQuery {
     org: Option<i64>,
 }
 
@@ -60,7 +66,12 @@ pub async fn setup(
     )?;
     state.db.init()?;
     let token = state.db.create_session(user.id)?;
-    Ok(session_json(&headers, &uri, &token, json!({"user": user, "token": token})))
+    Ok(session_json(
+        &headers,
+        &uri,
+        &token,
+        json!({"user": user, "token": token}),
+    ))
 }
 
 pub async fn login(
@@ -92,7 +103,9 @@ pub async fn login(
 }
 
 pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Response> {
-    state.db.delete_session(request_token(&headers).as_deref())?;
+    state
+        .db
+        .delete_session(request_token(&headers).as_deref())?;
     let mut response = Json(json!({"ok": true})).into_response();
     response.headers_mut().insert(
         header::SET_COOKIE,
@@ -118,13 +131,11 @@ pub async fn list_recipes(
     Query(query): Query<RecipeListQuery>,
 ) -> ApiResult<Json<Value>> {
     let user = current_user(&state.db, &headers)?;
-    let mut recipes = state
-        .db
-        .list_recipes_filtered(
-            query.q.as_deref().unwrap_or(""),
-            query.tag.as_deref().unwrap_or(""),
-            query.category.as_deref().unwrap_or(""),
-        )?;
+    let mut recipes = state.db.list_recipes_filtered(
+        query.q.as_deref().unwrap_or(""),
+        query.tag.as_deref().unwrap_or(""),
+        query.category.as_deref().unwrap_or(""),
+    )?;
     if let Some(ids) = state.db.visible_recipe_ids(&user)? {
         recipes.retain(|recipe| {
             recipe
@@ -159,7 +170,8 @@ pub async fn create_recipe(
         .get("org_id")
         .and_then(Value::as_i64)
         .unwrap_or(state.db.default_org_id(&user)?);
-    if !state.db.can_manage_org(&user, org_id)? && !state.db.org_ids_for(user.id)?.contains(&org_id) {
+    if !state.db.can_manage_org(&user, org_id)? && !state.db.org_ids_for(user.id)?.contains(&org_id)
+    {
         return Err(ApiError::forbidden("That family unit is not yours."));
     }
     let recipe = state.db.save_recipe(&body, user.id, None)?;
@@ -199,7 +211,11 @@ pub async fn read_recipe(
 ) -> ApiResult<Json<Value>> {
     let user = current_user(&state.db, &headers)?;
     require_read(&state.db, &user, recipe_id)?;
-    let recipe = if let Some(raw) = query.servings.as_deref().map(str::trim).filter(|v| !v.is_empty())
+    let recipe = if let Some(raw) = query
+        .servings
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
     {
         let servings = raw
             .parse::<f64>()
@@ -211,7 +227,8 @@ pub async fn read_recipe(
     } else {
         state.db.get_recipe(recipe_id)?
     };
-    let mut recipe = recipe.ok_or_else(|| ApiError::not_found("That recipe is not in the book."))?;
+    let mut recipe =
+        recipe.ok_or_else(|| ApiError::not_found("That recipe is not in the book."))?;
     attach_share(&state.db, &mut recipe)?;
     if let Some(obj) = recipe.as_object_mut() {
         obj.insert(
@@ -291,7 +308,9 @@ pub async fn read_plan(
     let user = current_user(&state.db, &headers)?;
     let org_id = plan_org(&state.db, &user, query.org)?;
     let start = plan::parse_day(query.week.as_deref())?;
-    Ok(Json(json!({"plan": plan::get_plan(&state.db, org_id, start)?})))
+    Ok(Json(
+        json!({"plan": plan::get_plan(&state.db, org_id, start)?}),
+    ))
 }
 
 pub async fn write_slot(
@@ -303,7 +322,8 @@ pub async fn write_slot(
     let body = parse_json(&body)?;
     let org_id = plan_org(&state.db, &user, body.get("org_id").and_then(Value::as_i64))?;
     let start = plan::parse_day(body.get("week_start").and_then(Value::as_str))?;
-    let day = json_i64(body.get("day")).ok_or_else(|| ApiError::bad_request("That meal could not be placed."))?;
+    let day = json_i64(body.get("day"))
+        .ok_or_else(|| ApiError::bad_request("That meal could not be placed."))?;
     let slot = json_i64(body.get("slot")).unwrap_or(0);
     let recipe_id = match body.get("recipe_id") {
         None | Some(Value::Null) => None,
@@ -350,7 +370,119 @@ pub async fn auto_meal_plan(
     };
     let org_id = plan_org(&state.db, &user, body.get("org_id").and_then(Value::as_i64))?;
     let start = plan::parse_day(body.get("week_start").and_then(Value::as_str))?;
-    Ok(Json(json!({"plan": plan::auto_plan(&state.db, &user, org_id, start)?})))
+    Ok(Json(
+        json!({"plan": plan::auto_plan(&state.db, &user, org_id, start)?}),
+    ))
+}
+
+pub async fn list_grocery(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<GroceryQuery>,
+) -> ApiResult<Json<Value>> {
+    let user = current_user(&state.db, &headers)?;
+    let org_id = plan_org(&state.db, &user, query.org)?;
+    Ok(Json(json!({
+        "org_id": org_id,
+        "items": state.db.list_grocery(org_id)?,
+    })))
+}
+
+pub async fn add_grocery(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> ApiResult<Json<Value>> {
+    let user = current_user(&state.db, &headers)?;
+    let body = parse_json(&body)?;
+    let org_id = plan_org(&state.db, &user, body.get("org_id").and_then(Value::as_i64))?;
+    let item = state
+        .db
+        .add_grocery(org_id, user.id, str_field(&body, "text"), "")?;
+    Ok(Json(json!({
+        "item": item,
+        "items": state.db.list_grocery(org_id)?,
+        "org_id": org_id,
+    })))
+}
+
+pub async fn grocery_from_week(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> ApiResult<Json<Value>> {
+    let user = current_user(&state.db, &headers)?;
+    let body = if body.is_empty() {
+        json!({})
+    } else {
+        parse_json(&body)?
+    };
+    let org_id = plan_org(&state.db, &user, body.get("org_id").and_then(Value::as_i64))?;
+    let start = plan::parse_day(body.get("week_start").and_then(Value::as_str))?;
+    let (items, added) = grocery::add_from_week(&state.db, org_id, user.id, start)?;
+    Ok(Json(json!({
+        "org_id": org_id,
+        "items": items,
+        "added": added,
+    })))
+}
+
+pub async fn clear_checked_grocery(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> ApiResult<Json<Value>> {
+    let user = current_user(&state.db, &headers)?;
+    let body = if body.is_empty() {
+        json!({})
+    } else {
+        parse_json(&body)?
+    };
+    let org_id = plan_org(&state.db, &user, body.get("org_id").and_then(Value::as_i64))?;
+    let cleared = state.db.clear_checked_grocery(org_id)?;
+    Ok(Json(json!({
+        "org_id": org_id,
+        "items": state.db.list_grocery(org_id)?,
+        "cleared": cleared,
+    })))
+}
+
+pub async fn update_grocery(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(item_id): Path<i64>,
+    body: Bytes,
+) -> ApiResult<Json<Value>> {
+    let user = current_user(&state.db, &headers)?;
+    let current = state.db.grocery_item(item_id)?;
+    let org_id = current.get("org_id").and_then(Value::as_i64).unwrap_or(0);
+    plan_org(&state.db, &user, Some(org_id))?;
+    let body = parse_json(&body)?;
+    let text = body.get("text").and_then(Value::as_str);
+    let checked = body.get("checked").and_then(Value::as_bool);
+    let item = state.db.update_grocery(item_id, text, checked)?;
+    Ok(Json(json!({
+        "item": item,
+        "items": state.db.list_grocery(org_id)?,
+        "org_id": org_id,
+    })))
+}
+
+pub async fn remove_grocery(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(item_id): Path<i64>,
+) -> ApiResult<Json<Value>> {
+    let user = current_user(&state.db, &headers)?;
+    let current = state.db.grocery_item(item_id)?;
+    let org_id = current.get("org_id").and_then(Value::as_i64).unwrap_or(0);
+    plan_org(&state.db, &user, Some(org_id))?;
+    state.db.delete_grocery(item_id)?;
+    Ok(Json(json!({
+        "ok": true,
+        "items": state.db.list_grocery(org_id)?,
+        "org_id": org_id,
+    })))
 }
 
 pub async fn photo(
@@ -368,10 +500,9 @@ pub async fn photo(
     }
     let bytes = std::fs::read(path)?;
     let mut response = bytes.into_response();
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("image/jpeg"),
-    );
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
     Ok(response)
 }
 
@@ -391,11 +522,23 @@ pub async fn start_import(
             .await
             .map_err(|_| ApiError::bad_request("That request was not valid JSON."))?;
         let body = parse_json(&bytes)?;
-        if let Some(url) = body.get("url").and_then(Value::as_str).filter(|v| !v.is_empty()) {
-            return Ok(Json(json!({"import": queue_import(&state, user.id, "url", json!({"url": url}))?})));
+        if let Some(url) = body
+            .get("url")
+            .and_then(Value::as_str)
+            .filter(|v| !v.is_empty())
+        {
+            return Ok(Json(
+                json!({"import": queue_import(&state, user.id, "url", json!({"url": url}))?}),
+            ));
         }
-        if let Some(text) = body.get("text").and_then(Value::as_str).filter(|v| !v.is_empty()) {
-            return Ok(Json(json!({"import": queue_import(&state, user.id, "text", json!({"text": text}))?})));
+        if let Some(text) = body
+            .get("text")
+            .and_then(Value::as_str)
+            .filter(|v| !v.is_empty())
+        {
+            return Ok(Json(
+                json!({"import": queue_import(&state, user.id, "text", json!({"text": text}))?}),
+            ));
         }
         return Err(ApiError::bad_request(
             "Paste a link, paste text, or choose a photo.",
@@ -407,11 +550,23 @@ pub async fn start_import(
             .await
             .map_err(|_| ApiError::bad_request("Paste a link, paste text, or choose a photo."))?;
         let fields = parse_urlencoded(&bytes);
-        if let Some(url) = fields.get("url").map(String::as_str).filter(|v| !v.is_empty()) {
-            return Ok(Json(json!({"import": queue_import(&state, user.id, "url", json!({"url": url}))?})));
+        if let Some(url) = fields
+            .get("url")
+            .map(String::as_str)
+            .filter(|v| !v.is_empty())
+        {
+            return Ok(Json(
+                json!({"import": queue_import(&state, user.id, "url", json!({"url": url}))?}),
+            ));
         }
-        if let Some(text) = fields.get("text").map(String::as_str).filter(|v| !v.is_empty()) {
-            return Ok(Json(json!({"import": queue_import(&state, user.id, "text", json!({"text": text}))?})));
+        if let Some(text) = fields
+            .get("text")
+            .map(String::as_str)
+            .filter(|v| !v.is_empty())
+        {
+            return Ok(Json(
+                json!({"import": queue_import(&state, user.id, "text", json!({"text": text}))?}),
+            ));
         }
         return Err(ApiError::bad_request(
             "Paste a link, paste text, or choose a photo.",
@@ -467,10 +622,14 @@ pub async fn start_import(
         return Ok(Json(json!({"import": public_import(&job)})));
     }
     if let Some(url) = url.filter(|value| !value.trim().is_empty()) {
-        return Ok(Json(json!({"import": queue_import(&state, user.id, "url", json!({"url": url}))?})));
+        return Ok(Json(
+            json!({"import": queue_import(&state, user.id, "url", json!({"url": url}))?}),
+        ));
     }
     if let Some(text) = text.filter(|value| !value.trim().is_empty()) {
-        return Ok(Json(json!({"import": queue_import(&state, user.id, "text", json!({"text": text}))?})));
+        return Ok(Json(
+            json!({"import": queue_import(&state, user.id, "text", json!({"text": text}))?}),
+        ));
     }
     Err(ApiError::bad_request(
         "Paste a link, paste text, or choose a photo.",
@@ -493,7 +652,10 @@ pub async fn read_import(
     }
 }
 
-pub async fn list_imports(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+pub async fn list_imports(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
     admin_user(&state.db, &headers)?;
     let imports = state
         .db
@@ -667,13 +829,18 @@ pub async fn update_user(
         state.db.set_member(
             org_id,
             user_id,
-            body.get("org_role").and_then(Value::as_str).unwrap_or("member"),
+            body.get("org_role")
+                .and_then(Value::as_str)
+                .unwrap_or("member"),
         )?;
     }
     Ok(Json(json!({"user": user})))
 }
 
-pub async fn list_orgs(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+pub async fn list_orgs(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
     let user = current_user(&state.db, &headers)?;
     Ok(Json(json!({"orgs": state.db.list_orgs_for(&user)?})))
 }
@@ -714,7 +881,9 @@ pub async fn list_categories(
     headers: HeaderMap,
 ) -> ApiResult<Json<Value>> {
     let user = current_user(&state.db, &headers)?;
-    Ok(Json(json!({"categories": state.db.list_categories_for(&user)?})))
+    Ok(Json(
+        json!({"categories": state.db.list_categories_for(&user)?}),
+    ))
 }
 
 pub async fn add_category(
@@ -732,7 +901,9 @@ pub async fn add_category(
     let category = state.db.create_category(
         org_id,
         str_field(&body, "name"),
-        body.get("meal_plan").and_then(Value::as_bool).unwrap_or(false),
+        body.get("meal_plan")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     )?;
     Ok(Json(json!({"category": category})))
 }
@@ -806,33 +977,53 @@ pub async fn invite(
     State(state): State<AppState>,
     headers: HeaderMap,
     uri: Uri,
+    body: Bytes,
 ) -> ApiResult<Json<Value>> {
     let user = current_user(&state.db, &headers)?;
-    let org_id = state.db.default_org_id(&user)?;
+    let body = if body.is_empty() {
+        json!({})
+    } else {
+        parse_json(&body)?
+    };
+    let org_id = body
+        .get("org_id")
+        .and_then(Value::as_i64)
+        .unwrap_or(state.db.default_org_id(&user)?);
     if !state.db.can_manage_org(&user, org_id)? {
         return Err(ApiError::forbidden("Only a family admin can do that."));
     }
-    let token = state.db.create_invite_for(user.id, org_id)?;
-    let mut base = state.db.setting("public_url")?;
-    if base.is_empty() {
-        base = request_base(&headers, &uri);
-    }
-    let base = base.trim_end_matches('/').to_string();
+    let token = if let Some(user_id) = body.get("user_id").and_then(Value::as_i64) {
+        state.db.create_signin_invite(user.id, org_id, user_id)?
+    } else {
+        state.db.create_join_invite(
+            user.id,
+            org_id,
+            str_field(&body, "display_name"),
+            str_field(&body, "username"),
+        )?
+    };
+    let base = family_base(&state.db, &headers, &uri)?;
     Ok(Json(json!({
         "token": token,
         "link": format!("{base}/invite/{token}"),
+        "app_link": format!("saveadish://invite/{token}?server={}", urlencoding_lite(&base)),
         "server": base,
     })))
 }
 
 pub async fn invite_info(
     State(state): State<AppState>,
+    headers: HeaderMap,
+    uri: Uri,
     Path(token): Path<String>,
 ) -> ApiResult<Json<Value>> {
-    match state.db.get_invite(&token)? {
-        Some((expired,)) if !expired => Ok(Json(json!({
+    match state.db.invite_record(&token)? {
+        Some(invite) if !invite.spent => Ok(Json(json!({
             "ok": true,
-            "server": state.db.setting("public_url")?,
+            "kind": invite.kind,
+            "display_name": invite.display_name,
+            "username": invite.username,
+            "server": family_base(&state.db, &headers, &uri)?,
         }))),
         _ => Err(ApiError::not_found("That invite is no longer good.")),
     }
@@ -845,22 +1036,39 @@ pub async fn accept_invite(
     Path(token): Path<String>,
     body: Bytes,
 ) -> ApiResult<Response> {
-    match state.db.get_invite(&token)? {
-        Some((expired,)) if !expired => {}
+    let invite = match state.db.invite_record(&token)? {
+        Some(invite) if !invite.spent => invite,
         _ => return Err(ApiError::not_found("That invite is no longer good.")),
-    }
+    };
     let body = parse_json(&body)?;
-    let user = state.db.create_user(
-        str_field(&body, "username"),
-        str_field(&body, "display_name"),
-        str_field(&body, "password"),
-        "member",
-    )?;
-    state.db.use_invite(&token, user.id)?;
-    if let Some(org_id) = state.db.invite_org(&token)? {
-        state.db.set_member(org_id, user.id, "member")?;
+    let password = str_field(&body, "password");
+    let user = if invite.kind == "signin" {
+        let user_id = invite
+            .user_id
+            .ok_or_else(|| ApiError::not_found("That invite is no longer good."))?;
+        match state.db.verify_login(&invite.username, password)? {
+            Some(user) if user.id == user_id => user,
+            _ => {
+                return Err(ApiError::unauthorized(
+                    "That password does not match this invite.",
+                ))
+            }
+        }
     } else {
-        state.db.init()?;
+        state.db.create_user(
+            &invite.username,
+            &invite.display_name,
+            password,
+            "member",
+        )?
+    };
+    state.db.use_invite(&token, user.id)?;
+    if invite.kind != "signin" {
+        if let Some(org_id) = invite.org_id.or(state.db.invite_org(&token)?) {
+            state.db.set_member(org_id, user.id, "member")?;
+        } else {
+            state.db.init()?;
+        }
     }
     let session = state.db.create_session(user.id)?;
     Ok(session_json(
@@ -869,6 +1077,26 @@ pub async fn accept_invite(
         &session,
         json!({"user": user, "token": session}),
     ))
+}
+
+pub async fn apple_app_site_association() -> Response {
+    let body = json!({
+        "applinks": {
+            "apps": [],
+            "details": [{
+                "appIDs": ["F5HPRRCC5H.us.saveadish.app"],
+                "components": [
+                    { "/": "/invite/*", "comment": "One-time invite links open the iPhone app" }
+                ]
+            }]
+        }
+    });
+    let mut response = Json(body).into_response();
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json"),
+    );
+    response
 }
 
 pub async fn spa(State(state): State<AppState>, uri: Uri) -> Response {
@@ -977,7 +1205,9 @@ fn require_edit(db: &Db, user: &User, recipe_id: i64) -> ApiResult<()> {
     if can_edit {
         Ok(())
     } else if can_read {
-        Err(ApiError::forbidden("That recipe belongs to another family unit."))
+        Err(ApiError::forbidden(
+            "That recipe belongs to another family unit.",
+        ))
     } else {
         Err(ApiError::not_found("That recipe is not in the book."))
     }
@@ -1073,8 +1303,62 @@ fn is_secure(headers: &HeaderMap, uri: &Uri) -> bool {
         .unwrap_or(false)
 }
 
+fn family_base(db: &Db, headers: &HeaderMap, uri: &Uri) -> ApiResult<String> {
+    let public = db.setting("public_url")?;
+    if !public.trim().is_empty() && !marketing_host(&public) {
+        return Ok(public.trim().trim_end_matches('/').to_string());
+    }
+    let host = headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_lowercase();
+    if host == crate::config::PUBLIC_HOST || host == crate::config::OLD_HOST {
+        return Ok(format!("https://{}", crate::config::PUBLIC_HOST));
+    }
+    Ok(request_base(headers, uri).trim_end_matches('/').to_string())
+}
+
+fn marketing_host(url: &str) -> bool {
+    let host = url
+        .trim()
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .split('/')
+        .next()
+        .unwrap_or("")
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_lowercase();
+    matches!(
+        host.as_str(),
+        "saveadish.com" | "www.saveadish.com" | "saveadish.app" | "www.saveadish.app"
+    )
+}
+
+fn urlencoding_lite(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
 fn request_base(headers: &HeaderMap, uri: &Uri) -> String {
-    let scheme = if is_secure(headers, uri) { "https" } else { "http" };
+    let scheme = if is_secure(headers, uri) {
+        "https"
+    } else {
+        "http"
+    };
     let host = headers
         .get(header::HOST)
         .and_then(|value| value.to_str().ok())
@@ -1086,7 +1370,8 @@ fn parse_json(body: &[u8]) -> ApiResult<Value> {
     if body.is_empty() {
         return Ok(json!({}));
     }
-    serde_json::from_slice(body).map_err(|_| ApiError::bad_request("That request was not valid JSON."))
+    serde_json::from_slice(body)
+        .map_err(|_| ApiError::bad_request("That request was not valid JSON."))
 }
 
 fn parse_urlencoded(body: &[u8]) -> std::collections::HashMap<String, String> {
@@ -1136,7 +1421,9 @@ fn display_name(body: &Value) -> &str {
 
 fn json_i64(value: Option<&Value>) -> Option<i64> {
     match value {
-        Some(Value::Number(number)) => number.as_i64().or_else(|| number.as_f64().map(|v| v as i64)),
+        Some(Value::Number(number)) => number
+            .as_i64()
+            .or_else(|| number.as_f64().map(|v| v as i64)),
         Some(Value::String(text)) => text.parse().ok(),
         _ => None,
     }

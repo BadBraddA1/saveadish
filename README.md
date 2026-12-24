@@ -9,24 +9,24 @@ This repository keeps the Saveadish code in one place so it can be read, built, 
 | Path | What it is |
 | --- | --- |
 | `saveadish/` | Current app: Rust server, Dioxus website, and the iPhone Xcode project |
-| `saveadish/crates/saveadish-server` | Axum server, SQLite storage, logins, meal plan, categories, and sharing |
+| `saveadish/crates/saveadish-server` | Axum server, SQLite storage, logins, meal plan, grocery list, categories, and sharing |
 | `saveadish/crates/saveadish-ui` | Dioxus website |
 | `saveadish/crates/saveadish-core` | Shared recipe parsing and serving math |
 | `saveadish/ios/` | iPhone app that opens a family server from Xcode |
 | `recipe-box/` | Earlier Python server and Expo phone apps, kept for history and audit |
 | `saveadish-brand/` | Card-stack mark, enamel colors, and type studies |
-| `saveadish-site/` | Coming-soon pages for saveadish.com and saveadish.app |
+| `saveadish-site/` | Public show-off site for saveadish.com and saveadish.app |
 | `PRODUCT.md` | Product notes from the first plan |
 
 Family recipes, photos, passwords, and API keys are not stored in this repository.
 
 ## Current app
 
-The live family book is a Rust server and a Dioxus website. A family unit can keep its own recipes, share a recipe with chosen family units or with everyone on the server, plan one to four meals a day, and sort recipes into categories such as Meals, Appetizers, Sides, and Desserts. Desserts and other non-meal categories stay out of automatic meal planning unless that category is marked for meal planning.
+The live family book is a Rust server and a Dioxus website. A family unit can keep its own recipes, share a recipe with chosen family units or with everyone on the server, plan one to four meals a day, and sort recipes into categories such as Meals, Appetizers, Sides, and Desserts. Desserts and other non-meal categories stay out of automatic meal planning unless that category is marked for meal planning. Each family unit also has one shared grocery list. People can type items, check them off, and optionally copy this week's planned meals onto the list.
 
-The iPhone project in `saveadish/ios/` is the first Xcode build for phone testing. It asks for the family server address and opens that book. The shared Rust iPhone and Android apps are still ahead.
+The iPhone project in `saveadish/ios/` is the first Xcode build for phone testing. It asks for the family server address and opens that book. A one-time invite link on the server's public address can open the installed app, fill in that server, and leave only a password to enter. The shared Rust iPhone and Android apps are still ahead.
 
-Import review for links and photos is also still unfinished in the Rust app. Pasted text can be reviewed and saved.
+A link, a photo, or pasted text opens a review screen before the recipe is saved. Website pages are read from the recipe card when the page has one. Photos and harder links use the recipe reader set on the server.
 
 ## Run the server
 

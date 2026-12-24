@@ -44,7 +44,7 @@ pub fn session_token() -> String {
 }
 
 pub fn invite_token() -> String {
-    random_token(18)
+    random_token(32)
 }
 
 pub fn import_id() -> String {

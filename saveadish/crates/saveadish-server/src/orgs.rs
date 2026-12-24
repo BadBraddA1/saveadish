@@ -28,7 +28,12 @@ pub fn migrate(db: &Db) -> ApiResult<()> {
     )?;
     add_column(&conn, "users", "disabled", "INTEGER NOT NULL DEFAULT 0")?;
     add_column(&conn, "recipes", "org_id", "INTEGER REFERENCES orgs(id)")?;
-    add_column(&conn, "recipes", "visibility", "TEXT NOT NULL DEFAULT 'org'")?;
+    add_column(
+        &conn,
+        "recipes",
+        "visibility",
+        "TEXT NOT NULL DEFAULT 'org'",
+    )?;
     add_column(&conn, "invites", "org_id", "INTEGER REFERENCES orgs(id)")?;
     add_column(&conn, "orgs", "meals_per_day", "INTEGER NOT NULL DEFAULT 1")?;
     if !column_exists(&conn, "meal_slots", "org_id")? {
@@ -82,7 +87,9 @@ pub fn migrate(db: &Db) -> ApiResult<()> {
         [],
     )?;
     let mut users = conn.prepare("SELECT id, role FROM users")?;
-    let rows = users.query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)))?;
+    let rows = users.query_map([], |row| {
+        Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+    })?;
     let people: Vec<(i64, String)> = rows.filter_map(Result::ok).collect();
     drop(users);
     for (user_id, role) in people {
@@ -101,7 +108,9 @@ pub fn migrate(db: &Db) -> ApiResult<()> {
 
 fn ensure_default_org(conn: &rusqlite::Connection) -> ApiResult<i64> {
     let existing: Option<i64> = conn
-        .query_row("SELECT id FROM orgs ORDER BY id LIMIT 1", [], |row| row.get(0))
+        .query_row("SELECT id FROM orgs ORDER BY id LIMIT 1", [], |row| {
+            row.get(0)
+        })
         .optional()?;
     if let Some(id) = existing {
         return Ok(id);
@@ -191,7 +200,9 @@ impl Db {
             params![count, org_id],
         )?;
         if changed == 0 {
-            return Err(ApiError::not_found("That family unit is not on this server."));
+            return Err(ApiError::not_found(
+                "That family unit is not on this server.",
+            ));
         }
         Ok(())
     }
@@ -206,7 +217,9 @@ impl Db {
             params![name, org_id],
         )?;
         if changed == 0 {
-            return Err(ApiError::not_found("That family unit is not on this server."));
+            return Err(ApiError::not_found(
+                "That family unit is not on this server.",
+            ));
         }
         Ok(())
     }
@@ -229,7 +242,9 @@ impl Db {
         if user.role == "admin" {
             let conn = self.conn();
             let id: Option<i64> = conn
-                .query_row("SELECT id FROM orgs ORDER BY id LIMIT 1", [], |row| row.get(0))
+                .query_row("SELECT id FROM orgs ORDER BY id LIMIT 1", [], |row| {
+                    row.get(0)
+                })
                 .optional()?;
             if let Some(id) = id {
                 return Ok(id);
@@ -262,10 +277,14 @@ impl Db {
         }
         let exists: Option<i64> = self
             .conn()
-            .query_row("SELECT id FROM orgs WHERE id = ?", params![org_id], |row| row.get(0))
+            .query_row("SELECT id FROM orgs WHERE id = ?", params![org_id], |row| {
+                row.get(0)
+            })
             .optional()?;
         if exists.is_none() {
-            return Err(ApiError::not_found("That family unit is not on this server."));
+            return Err(ApiError::not_found(
+                "That family unit is not on this server.",
+            ));
         }
         self.conn().execute(
             "INSERT INTO org_members (org_id, user_id, role) VALUES (?, ?, ?)
@@ -325,7 +344,10 @@ impl Db {
             return Err(ApiError::not_found("That person is not on this server."));
         };
         let conn = self.conn();
-        if let Some(name) = display_name.map(str::trim).filter(|value| !value.is_empty()) {
+        if let Some(name) = display_name
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
             conn.execute(
                 "UPDATE users SET display_name = ? WHERE id = ?",
                 params![name, user_id],
@@ -333,7 +355,10 @@ impl Db {
         }
         if let Some(role) = role {
             let role = if role == "admin" { "admin" } else { "member" };
-            conn.execute("UPDATE users SET role = ? WHERE id = ?", params![role, user_id])?;
+            conn.execute(
+                "UPDATE users SET role = ? WHERE id = ?",
+                params![role, user_id],
+            )?;
         }
         if let Some(password) = password.filter(|value| !value.is_empty()) {
             if password.len() < 8 {
@@ -437,9 +462,11 @@ impl Db {
             return Ok(json!({}));
         };
         let org_name = if let Some(org_id) = org_id {
-            conn.query_row("SELECT name FROM orgs WHERE id = ?", params![org_id], |row| {
-                row.get::<_, String>(0)
-            })
+            conn.query_row(
+                "SELECT name FROM orgs WHERE id = ?",
+                params![org_id],
+                |row| row.get::<_, String>(0),
+            )
             .optional()?
             .unwrap_or_default()
         } else {
@@ -530,12 +557,7 @@ impl Db {
     }
 
     pub fn create_invite_for(&self, user_id: i64, org_id: i64) -> ApiResult<String> {
-        let token = self.create_invite(user_id)?;
-        self.conn().execute(
-            "UPDATE invites SET org_id = ? WHERE token = ?",
-            params![org_id, token],
-        )?;
-        Ok(token)
+        self.create_join_invite(user_id, org_id, "Guest", "guest")
     }
 }
 
