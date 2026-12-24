@@ -1,0 +1,19 @@
+[application]
+name = "saveadish-ui"
+default_platform = "web"
+out_dir = "dist"
+public_dir = "public"
+
+[web.app]
+title = "Saveadish"
+
+[web.watcher]
+reload_html = true
+watch_path = ["src", "public", "assets", "index.html"]
+
+[web.resource]
+style = []
+script = []
+
+[web.resource.dev]
+script = []

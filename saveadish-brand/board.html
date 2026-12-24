@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Saveadish logo and color themes</title>
+  <link rel="stylesheet" href="./themes.css">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      font-family: "Atkinson Hyperlegible Next", sans-serif;
+      background: #f3f1ec;
+      color: #1c1915;
+      padding: 2rem 1.5rem 4rem;
+    }
+    h1 { margin: 0 0 0.4rem; font-size: 2.4rem; letter-spacing: -0.03em; }
+    .lede { max-width: 42rem; margin: 0 0 2rem; font-size: 1.15rem; line-height: 1.45; }
+    h2 { margin: 2.4rem 0 1rem; font-size: 1.5rem; }
+    .logos {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 1rem;
+    }
+    .logo {
+      background: #fff;
+      border: 1px solid #d8d2c6;
+      padding: 1rem;
+    }
+    .logo.dark { background: #16332e; color: #f3f6f4; border-color: #16332e; }
+    .logo img { width: 72px; height: 72px; display: block; }
+    .logo.wide img { width: 100%; height: 56px; object-fit: contain; object-position: left; }
+    .logo strong { display: block; margin-top: 0.7rem; }
+    .logo span { display: block; margin-top: 0.25rem; font-size: 0.95rem; line-height: 1.35; }
+    .themes { display: grid; gap: 1.5rem; }
+    .theme {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      min-height: 280px;
+      overflow: hidden;
+      border: 1px solid #d8d2c6;
+    }
+    .pane {
+      background: var(--bg);
+      color: var(--ink);
+      padding: 1.1rem;
+    }
+    .bar {
+      background: var(--header);
+      color: var(--header-ink);
+      padding: 0.7rem 0.9rem;
+      font-weight: 700;
+      margin: -1.1rem -1.1rem 1rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      padding: 0.9rem;
+    }
+    .card h3 { margin: 0 0 0.35rem; font-size: 1.25rem; }
+    .card p { margin: 0 0 0.8rem; color: var(--ink-soft); }
+    button {
+      appearance: none;
+      border: 0;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font: inherit;
+      font-weight: 700;
+      padding: 0.55rem 0.9rem;
+    }
+    .swatches { display: flex; gap: 0.4rem; margin-top: 0.9rem; }
+    .swatches i { width: 1.6rem; height: 1.6rem; display: block; border: 1px solid var(--line); }
+    @media (max-width: 800px) {
+      .theme { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <h1>Saveadish</h1>
+  <p class="lede">First logo marks and three color themes. The live Family Recipes app is unchanged. Mealie already owns orange, Tandoor owns gold, and Paprika owns red, so these directions stay off those defaults.</p>
+
+  <h2>Logo marks</h2>
+  <div class="logos">
+    <article class="logo"><img src="./logos/card-fold.svg" alt=""><strong>01 Card fold</strong><span>Recipe card with a turned corner and a dish on the card.</span></article>
+    <article class="logo dark"><img src="./logos/card-fold-dark.svg" alt=""><strong>01 Card fold, dark</strong><span>Same mark for dark surfaces.</span></article>
+    <article class="logo"><img src="./logos/card-stack.svg" alt=""><strong>02 Card stack</strong><span>A kept collection of saved recipes.</span></article>
+    <article class="logo dark"><img src="./logos/card-stack-dark.svg" alt=""><strong>02 Card stack, dark</strong><span>Same mark for dark surfaces.</span></article>
+    <article class="logo"><img src="./logos/lid-ajar.svg" alt=""><strong>03 Lid ajar</strong><span>Serving dish with the lid lifted.</span></article>
+    <article class="logo dark"><img src="./logos/lid-ajar-dark.svg" alt=""><strong>03 Lid ajar, dark</strong><span>Same mark for dark surfaces.</span></article>
+    <article class="logo"><img src="./logos/bookmark-dish.svg" alt=""><strong>04 Bookmark dish</strong><span>A saved place, with the dish kept for later.</span></article>
+    <article class="logo dark"><img src="./logos/bookmark-dish-dark.svg" alt=""><strong>04 Bookmark dish, dark</strong><span>Same mark for dark surfaces.</span></article>
+    <article class="logo"><img src="./logos/s-dish.svg" alt=""><strong>05 S dish</strong><span>Letter S resting on a dish.</span></article>
+    <article class="logo dark"><img src="./logos/s-dish-dark.svg" alt=""><strong>05 S dish, dark</strong><span>Same mark for dark surfaces.</span></article>
+    <article class="logo wide"><img src="./logos/wordmark.svg" alt="Saveadish"><strong>06 Wordmark</strong><span>Mark plus the Saveadish name.</span></article>
+  </div>
+
+  <h2>Color themes</h2>
+  <div class="themes">
+    <section class="theme">
+      <div class="pane" data-theme="enamel-light">
+        <div class="bar">Saveadish · Enamel light</div>
+        <div class="card">
+          <h3>Sunday Lunch Pork Roast</h3>
+          <p>Kitchen enamel, paprika heat, large type for the counter.</p>
+          <button type="button">Cook</button>
+          <div class="swatches"><i style="background:var(--bg)"></i><i style="background:var(--surface)"></i><i style="background:var(--header)"></i><i style="background:var(--accent)"></i><i style="background:var(--ink)"></i></div>
+        </div>
+      </div>
+      <div class="pane" data-theme="enamel-dark">
+        <div class="bar">Saveadish · Enamel dark</div>
+        <div class="card">
+          <h3>Sunday Lunch Pork Roast</h3>
+          <p>Same enamel world after dark, for cook mode at night.</p>
+          <button type="button">Cook</button>
+          <div class="swatches"><i style="background:var(--bg)"></i><i style="background:var(--surface)"></i><i style="background:var(--header)"></i><i style="background:var(--accent)"></i><i style="background:var(--ink)"></i></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="theme">
+      <div class="pane" data-theme="catalog-light">
+        <div class="bar">Saveadish · Catalog light</div>
+        <div class="card">
+          <h3>Sunday Lunch Pork Roast</h3>
+          <p>Manila cards, ledger-blue rules, stamp-red actions.</p>
+          <button type="button">Cook</button>
+          <div class="swatches"><i style="background:var(--bg)"></i><i style="background:var(--surface)"></i><i style="background:var(--header)"></i><i style="background:var(--accent)"></i><i style="background:var(--ink)"></i></div>
+        </div>
+      </div>
+      <div class="pane" data-theme="catalog-dark">
+        <div class="bar">Saveadish · Catalog dark</div>
+        <div class="card">
+          <h3>Sunday Lunch Pork Roast</h3>
+          <p>The card box at night, still warm and readable.</p>
+          <button type="button">Cook</button>
+          <div class="swatches"><i style="background:var(--bg)"></i><i style="background:var(--surface)"></i><i style="background:var(--header)"></i><i style="background:var(--accent)"></i><i style="background:var(--ink)"></i></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="theme">
+      <div class="pane" data-theme="cobalt-light">
+        <div class="bar">Saveadish · Cobalt light</div>
+        <div class="card">
+          <h3>Sunday Lunch Pork Roast</h3>
+          <p>Porcelain and cobalt, with butter used only for the action.</p>
+          <button type="button">Cook</button>
+          <div class="swatches"><i style="background:var(--bg)"></i><i style="background:var(--surface)"></i><i style="background:var(--header)"></i><i style="background:var(--accent)"></i><i style="background:var(--ink)"></i></div>
+        </div>
+      </div>
+      <div class="pane" data-theme="cobalt-dark">
+        <div class="bar">Saveadish · Cobalt dark</div>
+        <div class="card">
+          <h3>Sunday Lunch Pork Roast</h3>
+          <p>Night kitchen in cobalt, butter kept for the cook button.</p>
+          <button type="button">Cook</button>
+          <div class="swatches"><i style="background:var(--bg)"></i><i style="background:var(--surface)"></i><i style="background:var(--header)"></i><i style="background:var(--accent)"></i><i style="background:var(--ink)"></i></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

@@ -1,0 +1,26 @@
+.DS_Store
+.wrangler/
+.env
+.env.*
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Local family data and machine state
+**/data/
+**/.venv/
+**/node_modules/
+**/__pycache__/
+**/.pytest_cache/
+**/.expo/
+**/.claude/
+**/target/
+saveadish/crates/saveadish-ui/dist/
+saveadish/target/
+
+# Xcode user state
+**/xcuserdata/
+**/*.xcuserstate
+
+# Not part of the Saveadish project
+cookie-jar-sticker/

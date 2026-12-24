@@ -1,0 +1,9 @@
+.venv/
+data/
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+mobile/node_modules/
+mobile/.expo/
+mobile/ios/
+mobile/android/

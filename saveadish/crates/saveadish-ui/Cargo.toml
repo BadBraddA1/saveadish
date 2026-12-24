@@ -1,0 +1,41 @@
+[package]
+name = "saveadish-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Saveadish Dioxus website"
+
+[lib]
+crate-type = ["rlib"]
+
+[[bin]]
+name = "saveadish-ui"
+path = "src/main.rs"
+
+[dependencies]
+saveadish-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+dioxus = { version = "0.7.10", features = ["router"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+gloo-net = { version = "0.6", default-features = false, features = ["http", "json"] }
+gloo-timers = { version = "0.3", features = ["futures"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+  "Window",
+  "Location",
+  "Storage",
+  "Blob",
+  "BlobPropertyBag",
+  "FormData",
+  "RequestCredentials",
+  "Url",
+] }
+console_error_panic_hook = "0.1"
+
+[features]
+default = ["web"]
+web = ["dioxus/web"]

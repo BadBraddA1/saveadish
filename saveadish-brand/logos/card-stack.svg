@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Saveadish">
+  <rect x="18" y="8" width="34" height="40" rx="4" fill="#d5e4de"/>
+  <rect x="13" y="13" width="34" height="40" rx="4" fill="#7fa396"/>
+  <rect x="8" y="18" width="34" height="40" rx="4" fill="#1a3830"/>
+  <path d="M16 30h18M16 37h13M16 44h16" stroke="#e8a07a" stroke-width="2.6" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,17 @@
+[Unit]
+Description=Saveadish recipe server
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/family-recipes
+Environment=DATA_DIR=/opt/family-recipes/data
+Environment=WEB_DIR=/opt/family-recipes/saveadish/crates/saveadish-ui/dist
+Environment=PORT=8000
+ExecStart=/opt/family-recipes/saveadish/target/release/saveadish-server
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

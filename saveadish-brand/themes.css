@@ -1,0 +1,88 @@
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("./fonts/AtkinsonHyperlegibleNext-Variable.ttf") format("truetype");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Theme A: Enamel tin. Kitchen enamel, paprika heat, large type. */
+[data-theme="enamel-light"] {
+  --bg: #e7eee9;
+  --surface: #f7faf8;
+  --ink: #12211c;
+  --ink-soft: #2c433b;
+  --header: #1a3830;
+  --header-ink: #f7faf8;
+  --accent: #c2410c;
+  --accent-ink: #fff8f4;
+  --line: #8aa399;
+  --focus: #0b4f86;
+}
+
+[data-theme="enamel-dark"] {
+  --bg: #0f2420;
+  --surface: #16332e;
+  --ink: #f3f6f4;
+  --ink-soft: #d5e4de;
+  --header: #0b1c19;
+  --header-ink: #f3f6f4;
+  --accent: #e07a3d;
+  --accent-ink: #1a120c;
+  --line: #4d6b62;
+  --focus: #9ec4ea;
+}
+
+/* Theme B: Card catalog. Manila cards, ledger blue rules, stamp red. */
+[data-theme="catalog-light"] {
+  --bg: #efe6d2;
+  --surface: #f8f1e3;
+  --ink: #1c1915;
+  --ink-soft: #3d3830;
+  --header: #2b5f8a;
+  --header-ink: #f8f1e3;
+  --accent: #9f1d16;
+  --accent-ink: #fff7f4;
+  --line: #b7a88a;
+  --focus: #2b5f8a;
+}
+
+[data-theme="catalog-dark"] {
+  --bg: #1a1713;
+  --surface: #26211b;
+  --ink: #f6efe2;
+  --ink-soft: #e4d7c0;
+  --header: #1d3348;
+  --header-ink: #f6efe2;
+  --accent: #e25a45;
+  --accent-ink: #1a100e;
+  --line: #6d624f;
+  --focus: #7eafd4;
+}
+
+/* Theme C: Cobalt enamel. Porcelain, cobalt, butter. */
+[data-theme="cobalt-light"] {
+  --bg: #eef3f8;
+  --surface: #ffffff;
+  --ink: #122033;
+  --ink-soft: #2c4158;
+  --header: #1e4d8c;
+  --header-ink: #f4f8fc;
+  --accent: #b8860b;
+  --accent-ink: #1a1404;
+  --line: #b7c6d6;
+  --focus: #1e4d8c;
+}
+
+[data-theme="cobalt-dark"] {
+  --bg: #0e1a2b;
+  --surface: #16263a;
+  --ink: #eef3f8;
+  --ink-soft: #c9d7e6;
+  --header: #0a1422;
+  --header-ink: #eef3f8;
+  --accent: #f0c14a;
+  --accent-ink: #1a1404;
+  --line: #3d5874;
+  --focus: #9ec4ea;
+}
