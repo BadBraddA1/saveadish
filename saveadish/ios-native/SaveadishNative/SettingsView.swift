@@ -9,21 +9,28 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Signed in") {
+                Section {
                     LabeledContent("Name", value: signedInName)
                     if let username = session.user?.username, !username.isEmpty {
                         LabeledContent("Username", value: username)
                     }
+                } header: {
+                    Text("Account")
                 }
 
                 Section {
-                    Text(session.server)
-                        .textSelection(.enabled)
-                        .foregroundStyle(.primary)
+                    LabeledContent("Address", value: session.server)
                 } header: {
-                    Text("Server")
+                    Text("Family server")
                 } footer: {
-                    Text("This phone stays on the family server saved at sign-in.")
+                    Text("This address was saved when you signed in. The recipes, week, and grocery list all come from that server.")
+                }
+
+                Section {
+                    LabeledContent("App", value: "Saveadish")
+                    LabeledContent("Version", value: appVersion)
+                } header: {
+                    Text("About")
                 }
 
                 if !errorMessage.isEmpty {
@@ -49,6 +56,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.large)
         }
     }
 
@@ -56,6 +64,12 @@ struct SettingsView: View {
         let displayName = session.user?.displayName.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !displayName.isEmpty { return displayName }
         return session.user?.username ?? ""
+    }
+
+    private var appVersion: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+        return "\(version) (\(build))"
     }
 
     private func signOut() async {

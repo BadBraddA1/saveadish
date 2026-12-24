@@ -135,7 +135,7 @@ struct RecipesView: View {
                 .padding(.vertical, 6)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(selected ? Color.white : Color.primary)
+        .foregroundStyle(selected ? Color("AccentInk") : Color.primary)
         .background(selected ? Color.accentColor : Color(.secondarySystemFill), in: Capsule())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

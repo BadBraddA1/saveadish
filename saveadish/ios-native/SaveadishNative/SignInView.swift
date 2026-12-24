@@ -14,13 +14,30 @@ struct SignInView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("https://saveadish.bradd.us", text: $serverDraft)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .textContentType(.URL)
-                        .disabled(busy || !changingServer)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Saveadish")
+                            .font(.largeTitle.weight(.semibold))
+                        Text("Family recipe book")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 8)
+                    .listRowBackground(Color.clear)
+                }
+
+                Section {
+                    LabeledContent("Server") {
+                        Text(session.server)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing)
+                    }
                     if changingServer {
+                        TextField("https://saveadish.bradd.us", text: $serverDraft)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                            .textContentType(.URL)
+                            .disabled(busy)
                         Button("Save server") {
                             saveServer()
                         }
@@ -76,6 +93,7 @@ struct SignInView: View {
                 }
             }
             .navigationTitle("Sign in")
+            .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 if !changingServer {
                     serverDraft = session.server

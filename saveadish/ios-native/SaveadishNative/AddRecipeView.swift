@@ -53,6 +53,7 @@ struct AddRecipeView: View {
                 }
             }
             .navigationTitle(navigationTitle)
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 if phase == .review {
                     ToolbarItem(placement: .confirmationAction) {

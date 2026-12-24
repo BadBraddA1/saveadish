@@ -19,6 +19,7 @@ struct PlanView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("This week")
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     if busy {
@@ -218,7 +219,7 @@ struct PlanView: View {
             } label: {
                 Label("Choose", systemImage: "book")
             }
-            .tint(.indigo)
+            .tint(Color.accentColor)
         }
     }
 

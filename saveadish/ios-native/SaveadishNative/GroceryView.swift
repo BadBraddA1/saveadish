@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GroceryView: View {
     @EnvironmentObject var session: SessionStore
+    @AppStorage("saveadish.native.lastGroceryStore") private var lastGroceryStore = ""
 
     @State private var items: [GroceryItem] = []
     @State private var quantity = ""
@@ -12,6 +13,11 @@ struct GroceryView: View {
     @State private var errorMessage = ""
     @State private var note = ""
     @State private var editingItem: GroceryItem?
+    @FocusState private var focusedField: AddField?
+
+    private enum AddField {
+        case item, quantity, store
+    }
 
     private var openCount: Int {
         items.filter { !$0.checked }.count
@@ -19,6 +25,19 @@ struct GroceryView: View {
 
     private var checkedCount: Int {
         items.filter(\.checked).count
+    }
+
+    private var knownStores: [String] {
+        var names: [String] = []
+        for item in items {
+            let trimmed = item.store.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            if !names.contains(where: { $0.compare(trimmed, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }) {
+                names.append(trimmed)
+            }
+        }
+        names.sort { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        return names
     }
 
     private var storeGroups: [(name: String, items: [GroceryItem])] {
@@ -30,6 +49,12 @@ struct GroceryView: View {
                 groups[index].items.append(item)
             } else {
                 groups.append((label, [item]))
+            }
+        }
+        for index in groups.indices {
+            groups[index].items.sort { left, right in
+                if left.checked != right.checked { return !left.checked && right.checked }
+                return left.text.localizedCaseInsensitiveCompare(right.text) == .orderedAscending
             }
         }
         groups.sort { left, right in
@@ -51,6 +76,7 @@ struct GroceryView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Grocery list")
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     if busy {
@@ -59,9 +85,14 @@ struct GroceryView: View {
                 }
             }
             .refreshable { await load(quiet: true) }
-            .task { await load(quiet: false) }
+            .task {
+                if store.isEmpty {
+                    store = lastGroceryStore
+                }
+                await load(quiet: false)
+            }
             .sheet(item: $editingItem) { item in
-                GroceryEditSheet(item: item) { text, amount, shop in
+                GroceryEditSheet(item: item, knownStores: knownStores) { text, amount, shop in
                     await saveEdit(id: item.id, text: text, quantity: amount, store: shop)
                 }
             }
@@ -70,27 +101,61 @@ struct GroceryView: View {
 
     private var addSection: some View {
         Section {
-            TextField("How many", text: $quantity)
-                .textInputAutocapitalization(.never)
-                .disabled(busy)
             TextField("Item", text: $itemText)
                 .textInputAutocapitalization(.sentences)
+                .focused($focusedField, equals: .item)
                 .disabled(busy)
-                .onSubmit { Task { await addItem() } }
+                .onSubmit { focusedField = .quantity }
+            TextField("How many", text: $quantity)
+                .textInputAutocapitalization(.never)
+                .focused($focusedField, equals: .quantity)
+                .disabled(busy)
+                .onSubmit { focusedField = .store }
             TextField("Store", text: $store)
                 .textInputAutocapitalization(.words)
+                .focused($focusedField, equals: .store)
                 .disabled(busy)
+                .onSubmit { Task { await addItem() } }
+            if !knownStores.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        storeChip("Any store", selected: store.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                            store = ""
+                        }
+                        ForEach(knownStores, id: \.self) { name in
+                            storeChip(name, selected: store.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame) {
+                                store = name
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            }
             Button {
                 Task { await addItem() }
             } label: {
-                Label("Add", systemImage: "plus.circle.fill")
+                Label("Add to list", systemImage: "plus.circle.fill")
             }
             .disabled(busy || itemText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } header: {
             Text("Add an item")
         } footer: {
-            Text("Add how many, the item, and the store. Leave the store blank for Any store.")
+            Text("The store stays filled after you add, so the next item can go to the same place.")
         }
+    }
+
+    private func storeChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(selected ? Color("AccentInk") : Color.primary)
+        .background(selected ? Color.accentColor : Color(.secondarySystemFill), in: Capsule())
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var toolsSection: some View {
@@ -188,15 +253,7 @@ struct GroceryView: View {
                                 } label: {
                                     Label("Edit", systemImage: "pencil")
                                 }
-                                .tint(.indigo)
-                            }
-                            .swipeActions(edge: .leading) {
-                                Button {
-                                    editingItem = item
-                                } label: {
-                                    Label("Edit", systemImage: "pencil")
-                                }
-                                .tint(.indigo)
+                                .tint(Color.accentColor)
                             }
                     }
                 }
@@ -286,6 +343,9 @@ struct GroceryView: View {
             items = response.items
             itemText = ""
             quantity = ""
+            store = shop
+            lastGroceryStore = shop
+            focusedField = .item
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -380,6 +440,7 @@ struct GroceryView: View {
 
 private struct GroceryEditSheet: View {
     let item: GroceryItem
+    let knownStores: [String]
     let onSave: (String, String, String) async -> Bool
 
     @Environment(\.dismiss) private var dismiss
@@ -389,8 +450,9 @@ private struct GroceryEditSheet: View {
     @State private var saving = false
     @State private var localError = ""
 
-    init(item: GroceryItem, onSave: @escaping (String, String, String) async -> Bool) {
+    init(item: GroceryItem, knownStores: [String], onSave: @escaping (String, String, String) async -> Bool) {
         self.item = item
+        self.knownStores = knownStores
         self.onSave = onSave
         _text = State(initialValue: item.text)
         _quantity = State(initialValue: item.quantity)
@@ -401,13 +463,30 @@ private struct GroceryEditSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("How many", text: $quantity)
-                        .textInputAutocapitalization(.never)
-                    TextField("Item", text: $text)
-                    TextField("Store", text: $store)
-                        .textInputAutocapitalization(.words)
+                    LabeledContent("How many") {
+                        TextField("Optional", text: $quantity)
+                            .textInputAutocapitalization(.never)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    LabeledContent("Item") {
+                        TextField("Item", text: $text)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    LabeledContent("Store") {
+                        TextField("Any store", text: $store)
+                            .textInputAutocapitalization(.words)
+                            .multilineTextAlignment(.trailing)
+                    }
                 } footer: {
                     Text("Leave the store blank to file this under Any store.")
+                }
+                if !knownStores.isEmpty {
+                    Section("Stores already on the list") {
+                        Button("Any store") { store = "" }
+                        ForEach(knownStores, id: \.self) { name in
+                            Button(name) { store = name }
+                        }
+                    }
                 }
                 if !localError.isEmpty {
                     Section {
@@ -431,7 +510,7 @@ private struct GroceryEditSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
     }
 
     private func save() async {
