@@ -1,4 +1,3 @@
-import Combine
 import SwiftUI
 import UIKit
 
@@ -70,9 +69,6 @@ struct CookView: View {
         .onChange(of: keepScreenOn) { _, _ in
             syncIdleTimer()
         }
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
-            cookTimer.refreshFromClock()
-        }
     }
 
     private var header: some View {
@@ -112,10 +108,17 @@ struct CookView: View {
     private func timerPanel(minutes: Double?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if cookTimer.isActive {
-                Text(cookTimer.finished ? "Time's up" : clockText(cookTimer.remainingSeconds() ?? 0))
-                    .font(.largeTitle.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(cookTimer.finished ? Color.accentColor : Color.primary)
-                    .accessibilityLabel(cookTimer.finished ? "Timer finished" : "\(cookTimer.remainingSeconds() ?? 0) seconds remaining")
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let remaining = cookTimer.remainingSeconds(at: context.date) ?? 0
+                    let finished = cookTimer.finished || (cookTimer.isRunning && remaining <= 0)
+                    Text(finished ? "Time's up" : clockText(remaining))
+                        .font(.largeTitle.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(finished ? Color.accentColor : Color.primary)
+                        .accessibilityLabel(cookTimer.finished ? "Timer finished" : "\(remaining) seconds remaining")
+                        .task(id: context.date) {
+                            cookTimer.refreshFromClock()
+                        }
+                }
                 if !timerBelongsHere {
                     Text("This timer is for \(cookTimer.recipeTitle).")
                         .font(.subheadline)
