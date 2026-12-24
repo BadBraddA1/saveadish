@@ -37,6 +37,14 @@
 
 html, body { margin: 0; }
 
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+
 body {
   min-height: 100dvh;
   color: var(--ink);
@@ -45,6 +53,11 @@ body {
   font-size: 1.125rem;
   line-height: 1.5;
   letter-spacing: 0.01em;
+}
+
+::selection {
+  background: var(--accent);
+  color: #fff8f4;
 }
 
 img { max-width: 100%; height: auto; display: block; }
@@ -227,6 +240,7 @@ a { color: inherit; }
 
 .look, .stand, .updates {
   padding: 3.5rem 1.25rem 3.5rem;
+  scroll-margin-top: 1rem;
 }
 
 .look, .updates {
@@ -238,6 +252,8 @@ a { color: inherit; }
   --focus: #fbbf24;
   background: var(--dark);
   color: var(--dark-ink);
+  /* Full-bleed dark band, but keep the content in the same 76rem column as the other sections. */
+  padding-inline: max(1.25rem, calc((100% - 76rem) / 2 + 1.25rem));
 }
 
 .section-head {
@@ -285,6 +301,11 @@ h1, h2, h3 { text-wrap: balance; }
   margin: 0 0 0.8rem;
   color: var(--ink-soft);
   font-weight: 700;
+}
+
+@media (min-width: 1100px) {
+  /* All three phones fit without scrolling at this width, so the hint is noise. */
+  .rail-hint { display: none; }
 }
 
 .phones {
