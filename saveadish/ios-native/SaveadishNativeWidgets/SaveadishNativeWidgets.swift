@@ -23,19 +23,19 @@ struct CookTimerLiveActivity: Widget {
                         .foregroundStyle(.white)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    timerText(context.state)
-                        .font(.title3.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(minWidth: 56, alignment: .trailing)
+                    countdown(context.state, font: .title3.weight(.semibold))
+                        .frame(width: 64, alignment: .trailing)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(context.attributes.recipeTitle)
                             .font(.headline)
                             .foregroundStyle(.white)
+                            .lineLimit(1)
                         Text(context.attributes.stepLabel)
                             .font(.caption)
                             .foregroundStyle(.white.opacity(0.8))
+                            .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -43,10 +43,8 @@ struct CookTimerLiveActivity: Widget {
                 Image(systemName: context.state.finished ? "checkmark.circle.fill" : "timer")
                     .foregroundStyle(Brand.ground)
             } compactTrailing: {
-                timerText(context.state)
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 52)
+                countdown(context.state, font: .caption.weight(.semibold))
+                    .frame(width: 46, alignment: .trailing)
             } minimal: {
                 Image(systemName: context.state.finished ? "checkmark.circle.fill" : "timer")
                     .foregroundStyle(Brand.ground)
@@ -56,26 +54,38 @@ struct CookTimerLiveActivity: Widget {
     }
 
     private func lockScreen(_ context: ActivityViewContext<CookTimerAttributes>) -> some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(context.state.finished ? "Time's up" : "Cook timer")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Brand.ground)
+                    .lineLimit(1)
                 Text(context.attributes.recipeTitle)
                     .font(.headline)
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 Text(context.attributes.stepLabel)
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.8))
+                    .foregroundStyle(.white.opacity(0.82))
+                    .lineLimit(1)
             }
-            Spacer(minLength: 8)
-            timerText(context.state)
-                .font(.largeTitle.monospacedDigit().weight(.semibold))
-                .foregroundStyle(.white)
-                .minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            countdown(context.state, font: .title.weight(.semibold))
+                .frame(width: 78, alignment: .trailing)
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+    }
+
+    private func countdown(_ state: CookTimerAttributes.ContentState, font: Font) -> some View {
+        timerText(state)
+            .font(font)
+            .monospacedDigit()
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .multilineTextAlignment(.trailing)
     }
 
     @ViewBuilder
@@ -85,7 +95,12 @@ struct CookTimerLiveActivity: Widget {
         } else if let paused = state.pausedRemaining {
             Text(clockText(paused))
         } else if state.endDate > Date() {
-            Text(timerInterval: Date.now...state.endDate, countsDown: true)
+            Text(
+                timerInterval: Date.now...state.endDate,
+                pauseTime: nil,
+                countsDown: true,
+                showsHours: false
+            )
         } else {
             Text("Done")
         }
