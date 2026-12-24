@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Saveadish">
+  <rect width="64" height="64" rx="14" fill="#1b3a34"/>
+  <ellipse cx="32" cy="36" rx="20" ry="12" fill="#f3e6c8"/>
+  <ellipse cx="32" cy="34" rx="14" ry="8" fill="#c45c26"/>
+  <path d="M18 28c4-10 24-10 28 0" fill="none" stroke="#f3e6c8" stroke-width="3" stroke-linecap="round"/>
+</svg>
