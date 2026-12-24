@@ -1,0 +1,265 @@
+import SwiftUI
+
+struct RecipeDetailView: View {
+    @EnvironmentObject var session: SessionStore
+    let recipeID: Int
+
+    @State private var recipe: Recipe?
+    @State private var isLoading = true
+    @State private var errorMessage = ""
+    @State private var cookError = ""
+    @State private var cookedMessage = ""
+    @State private var isMarkingCooked = false
+
+    var body: some View {
+        Group {
+            if isLoading && recipe == nil {
+                ProgressView("Loading recipe…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let recipe {
+                recipeContent(recipe)
+            } else {
+                ContentUnavailableView {
+                    Label("Could not load recipe", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(errorMessage.isEmpty ? "That recipe could not be opened." : errorMessage)
+                } actions: {
+                    Button("Try again") {
+                        Task { await load() }
+                    }
+                }
+            }
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle(recipe?.title ?? "Recipe")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { toolbarContent }
+        .refreshable { await load() }
+        .task(id: recipeID) { await load() }
+        .alert("Could not mark as cooked", isPresented: cookErrorPresented) {
+            Button("OK", role: .cancel) { cookError = "" }
+        } message: {
+            Text(cookError)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button("We cooked this") {
+                Task { await markCooked() }
+            }
+            .disabled(recipe == nil || isMarkingCooked)
+            if let recipe {
+                NavigationLink("Cook") {
+                    CookView(recipe: recipe)
+                }
+            }
+        }
+    }
+
+    private var cookErrorPresented: Binding<Bool> {
+        Binding(
+            get: { !cookError.isEmpty },
+            set: { if !$0 { cookError = "" } }
+        )
+    }
+
+    private func recipeContent(_ recipe: Recipe) -> some View {
+        List {
+            if !recipe.photoUrl.isEmpty {
+                Section {
+                    RecipeRemoteImage(photoPath: recipe.photoUrl)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 220)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+            }
+
+            if !errorMessage.isEmpty {
+                Section {
+                    Text(errorMessage)
+                        .foregroundStyle(.red)
+                }
+            }
+
+            Section {
+                Text(recipe.title)
+                    .font(.title.weight(.semibold))
+                    .foregroundStyle(.primary)
+                metaRow(recipe)
+                if !recipe.categories.isEmpty {
+                    Text(recipe.categories.map(\.name).joined(separator: ", "))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                if !cookedMessage.isEmpty {
+                    Label(cookedMessage, systemImage: "checkmark.circle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else if !recipe.lastCooked.isEmpty {
+                    Label("Last cooked \(recipe.lastCooked)", systemImage: "checkmark.circle")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section("Ingredients") {
+                if recipe.ingredients.isEmpty {
+                    Text("No ingredients listed.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, ingredient in
+                        ingredientRow(ingredient)
+                    }
+                }
+            }
+
+            Section("Steps") {
+                if recipe.steps.isEmpty {
+                    Text("No steps listed.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(recipe.steps.enumerated()), id: \.offset) { index, step in
+                        stepRow(index: index, step: step)
+                    }
+                }
+            }
+
+            if !recipe.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Section("Notes") {
+                    Text(recipe.notes)
+                }
+            }
+
+            if hasSource(recipe) {
+                Section("Source") {
+                    sourceRow(recipe)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+    }
+
+    @ViewBuilder
+    private func metaRow(_ recipe: Recipe) -> some View {
+        let items = metaItems(recipe)
+        if !items.isEmpty {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    ForEach(items, id: \.text) { item in
+                        Label(item.text, systemImage: item.symbol)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(items, id: \.text) { item in
+                        Label(item.text, systemImage: item.symbol)
+                    }
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .labelStyle(.titleAndIcon)
+        }
+    }
+
+    private func metaItems(_ recipe: Recipe) -> [(symbol: String, text: String)] {
+        var items: [(symbol: String, text: String)] = []
+        if !recipe.servings.isEmpty {
+            items.append(("person.2", "Serves \(recipe.servings)"))
+        }
+        if !recipe.prepTime.isEmpty {
+            items.append(("clock", "Prep \(recipe.prepTime)"))
+        }
+        if !recipe.cookTime.isEmpty {
+            items.append(("flame", "Cook \(recipe.cookTime)"))
+        }
+        if !recipe.totalTime.isEmpty {
+            items.append(("timer", "Total \(recipe.totalTime)"))
+        }
+        return items
+    }
+
+    private func ingredientRow(_ ingredient: Ingredient) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(ingredient.line)
+            if ingredient.optional {
+                Text("optional")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func stepRow(index: Int, step: RecipeStep) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(index + 1). \(step.text)")
+            if let minutes = step.timerMinutes, minutes > 0 {
+                Label(timerLabel(minutes), systemImage: "timer")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    @ViewBuilder
+    private func sourceRow(_ recipe: Recipe) -> some View {
+        let name = recipe.sourceName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let urlText = recipe.sourceUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let url = URL(string: urlText), url.scheme != nil {
+            Link(destination: url) {
+                Label(name.isEmpty ? urlText : name, systemImage: "link")
+            }
+        } else if !name.isEmpty {
+            Text(name)
+        } else if !urlText.isEmpty {
+            Text(urlText)
+        }
+    }
+
+    private func hasSource(_ recipe: Recipe) -> Bool {
+        !recipe.sourceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !recipe.sourceUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func timerLabel(_ minutes: Double) -> String {
+        if minutes == floor(minutes) {
+            return "\(Int(minutes)) min timer"
+        }
+        return String(format: "%g min timer", minutes)
+    }
+
+    @MainActor
+    private func load() async {
+        if recipe == nil {
+            isLoading = true
+        }
+        do {
+            recipe = try await session.api.recipe(id: recipeID)
+            errorMessage = ""
+        } catch is CancellationError {
+            return
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        isLoading = false
+    }
+
+    @MainActor
+    private func markCooked() async {
+        isMarkingCooked = true
+        defer { isMarkingCooked = false }
+        do {
+            try await session.api.markCooked(id: recipeID)
+            recipe = try await session.api.recipe(id: recipeID)
+            cookedMessage = "Marked as cooked today."
+            cookError = ""
+        } catch {
+            cookError = error.localizedDescription
+        }
+    }
+}
