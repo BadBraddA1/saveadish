@@ -24,42 +24,44 @@ struct RecipesView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if isLoading && recipes.isEmpty && errorMessage.isEmpty {
-                    ProgressView("Loading recipes…")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if !errorMessage.isEmpty && recipes.isEmpty {
-                    ContentUnavailableView {
-                        Label("Could not load recipes", systemImage: "exclamationmark.triangle")
-                    } description: {
-                        Text(errorMessage)
-                    } actions: {
-                        Button("Try again") {
-                            Task { await load() }
-                        }
-                    }
-                } else if visibleRecipes.isEmpty {
-                    emptyState
-                } else {
-                    recipeList
+            VStack(spacing: 0) {
+                if !categories.isEmpty {
+                    categoryChips
                 }
+                recipeContent
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Recipes")
             .navigationBarTitleDisplayMode(.large)
-            .searchable(text: $query, prompt: "Title, ingredient, or note")
-            .refreshable { await load() }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Title, ingredient, or note")
             .navigationDestination(for: Int.self) { recipeID in
                 RecipeDetailView(recipeID: recipeID)
-            }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if !categories.isEmpty {
-                    categoryChips
-                }
             }
         }
         .task(id: query) {
             await load(debounce: !recipes.isEmpty || !query.isEmpty)
+        }
+    }
+
+    @ViewBuilder
+    private var recipeContent: some View {
+        if isLoading && recipes.isEmpty && errorMessage.isEmpty {
+            ProgressView("Loading recipes…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if !errorMessage.isEmpty && recipes.isEmpty {
+            ContentUnavailableView {
+                Label("Could not load recipes", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(errorMessage)
+            } actions: {
+                Button("Try again") {
+                    Task { await load() }
+                }
+            }
+        } else if visibleRecipes.isEmpty {
+            emptyState
+        } else {
+            recipeList
         }
     }
 
@@ -70,6 +72,7 @@ struct RecipesView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .refreshable { await load() }
         .overlay(alignment: .top) {
             if !errorMessage.isEmpty {
                 Text(errorMessage)
