@@ -1026,11 +1026,54 @@ pub fn ImportReview(id: String) -> Element {
     }
 }
 
+fn grocery_amount_line(item: &GroceryItem) -> String {
+    let quantity = item.quantity.trim();
+    if quantity.is_empty() {
+        item.text.clone()
+    } else {
+        format!("{quantity} {}", item.text.trim())
+    }
+}
+
+fn grocery_store_groups(items: &[GroceryItem]) -> Vec<(String, Vec<GroceryItem>)> {
+    let mut groups: Vec<(String, Vec<GroceryItem>)> = Vec::new();
+    for item in items {
+        let store = item.store.trim();
+        let label = if store.is_empty() {
+            "Any store".to_string()
+        } else {
+            store.to_string()
+        };
+        if let Some((_, rows)) = groups
+            .iter_mut()
+            .find(|(name, _)| name.eq_ignore_ascii_case(&label))
+        {
+            rows.push(item.clone());
+        } else {
+            groups.push((label, vec![item.clone()]));
+        }
+    }
+    groups.sort_by(|left, right| {
+        let left_any = left.0 == "Any store";
+        let right_any = right.0 == "Any store";
+        left_any
+            .cmp(&right_any)
+            .then_with(|| left.0.to_lowercase().cmp(&right.0.to_lowercase()))
+    });
+    groups
+}
+
 #[component]
 pub fn Grocery() -> Element {
     let state = use_context::<AppState>();
     let mut items = use_signal(Vec::<GroceryItem>::new);
     let mut draft = use_signal(String::new);
+    let mut quantity = use_signal(String::new);
+    let mut store = use_signal(String::new);
+    let mut editing = use_signal(|| None::<i64>);
+    let mut edit_text = use_signal(String::new);
+    let mut edit_quantity = use_signal(String::new);
+    let mut edit_store = use_signal(String::new);
     let mut error = use_signal(String::new);
     let mut note = use_signal(String::new);
     let mut loading = use_signal(|| true);
@@ -1066,7 +1109,7 @@ pub fn Grocery() -> Element {
         load(false);
         loop {
             gloo_timers::future::TimeoutFuture::new(4000).await;
-            if !*busy.peek() {
+            if !*busy.peek() && editing.peek().is_none() {
                 load(true);
             }
         }
@@ -1078,9 +1121,21 @@ pub fn Grocery() -> Element {
 
     let open_count = items.read().iter().filter(|item| !item.checked).count();
     let checked_count = items.read().iter().filter(|item| item.checked).count();
+    let store_choices = {
+        let mut names: Vec<String> = items
+            .read()
+            .iter()
+            .map(|item| item.store.trim().to_string())
+            .filter(|name| !name.is_empty())
+            .collect();
+        names.sort_by_key(|name| name.to_lowercase());
+        names.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
+        names
+    };
+    let groups = grocery_store_groups(&items.read());
     rsx! {
         h1 { "Grocery list" }
-        p { class: "help", "A plain shared list for this family. Add what you need, or copy this week's meals onto it." }
+        p { class: "help", "Add how many, the item, and the store. Check items off as you shop, or copy this week's meals onto the list." }
         if !note.read().is_empty() { p { class: "ok", "{note}" } }
         if !error.read().is_empty() { p { class: "error", role: "alert", "{error}" } }
         form {
@@ -1088,6 +1143,8 @@ pub fn Grocery() -> Element {
             onsubmit: move |evt| {
                 evt.prevent_default();
                 let text = draft().trim().to_string();
+                let amount = quantity().trim().to_string();
+                let shop = store().trim().to_string();
                 if text.is_empty() {
                     error.set("Type an item to add.".into());
                     return;
@@ -1096,7 +1153,11 @@ pub fn Grocery() -> Element {
                     busy.set(true);
                     error.set(String::new());
                     note.set(String::new());
-                    let mut body = serde_json::json!({ "text": text });
+                    let mut body = serde_json::json!({
+                        "text": text,
+                        "quantity": amount,
+                        "store": shop,
+                    });
                     if let Some(org) = org_id() {
                         body["org_id"] = serde_json::json!(org);
                     }
@@ -1104,6 +1165,7 @@ pub fn Grocery() -> Element {
                         Ok(data) => {
                             items.set(data.items);
                             draft.set(String::new());
+                            quantity.set(String::new());
                         }
                         Err(err) => {
                             if !handle_unauth(&err, state) {
@@ -1114,12 +1176,36 @@ pub fn Grocery() -> Element {
                     busy.set(false);
                 });
             },
-            label { "Add an item"
-                input {
-                    value: "{draft}",
-                    placeholder: "Milk, bread, onions…",
-                    autocomplete: "off",
-                    oninput: move |evt| draft.set(evt.value()),
+            div { class: "grocery-add-fields",
+                label { "How many"
+                    input {
+                        value: "{quantity}",
+                        placeholder: "2 or 1 gal",
+                        autocomplete: "off",
+                        oninput: move |evt| quantity.set(evt.value()),
+                    }
+                }
+                label { "Item"
+                    input {
+                        value: "{draft}",
+                        placeholder: "Milk, bread, onions…",
+                        autocomplete: "off",
+                        oninput: move |evt| draft.set(evt.value()),
+                    }
+                }
+                label { "Store"
+                    input {
+                        value: "{store}",
+                        placeholder: "Walmart, Costco…",
+                        autocomplete: "off",
+                        list: "grocery-stores",
+                        oninput: move |evt| store.set(evt.value()),
+                    }
+                }
+            }
+            datalist { id: "grocery-stores",
+                for name in store_choices {
+                    option { value: "{name}" }
                 }
             }
             button { r#type: "submit", disabled: busy(), "Add" }
@@ -1198,65 +1284,163 @@ pub fn Grocery() -> Element {
             p { class: "grocery-count",
                 if open_count == 1 { "1 item left" } else { "{open_count} items left" }
             }
-            ul { class: "grocery-list",
-                for item in items() {
-                    li { class: if item.checked { "grocery-item done" } else { "grocery-item" },
-                        label { class: "check",
-                            input {
-                                r#type: "checkbox",
-                                checked: item.checked,
-                                onchange: {
-                                    let id = item.id;
-                                    let checked = item.checked;
-                                    move |_| {
-                                        spawn(async move {
-                                            busy.set(true);
-                                            match api::send_json::<GroceryList, _>(
-                                                "PUT",
-                                                &format!("/api/grocery/{id}"),
-                                                &serde_json::json!({ "checked": !checked }),
-                                            ).await {
-                                                Ok(data) => items.set(data.items),
-                                                Err(err) => {
-                                                    if !handle_unauth(&err, state) {
-                                                        error.set(err.message);
+            for (store_name, store_items) in groups {
+                h2 { class: "grocery-store", "{store_name}" }
+                ul { class: "grocery-list",
+                    for item in store_items {
+                        li { class: if item.checked { "grocery-item done" } else { "grocery-item" },
+                            if editing() == Some(item.id) {
+                                form {
+                                    class: "grocery-edit",
+                                    onsubmit: {
+                                        let id = item.id;
+                                        move |evt| {
+                                            evt.prevent_default();
+                                            let text = edit_text().trim().to_string();
+                                            let amount = edit_quantity().trim().to_string();
+                                            let shop = edit_store().trim().to_string();
+                                            if text.is_empty() {
+                                                error.set("Type the item name.".into());
+                                                return;
+                                            }
+                                            spawn(async move {
+                                                busy.set(true);
+                                                match api::send_json::<GroceryList, _>(
+                                                    "PUT",
+                                                    &format!("/api/grocery/{id}"),
+                                                    &serde_json::json!({
+                                                        "text": text,
+                                                        "quantity": amount,
+                                                        "store": shop,
+                                                    }),
+                                                ).await {
+                                                    Ok(data) => {
+                                                        items.set(data.items);
+                                                        editing.set(None);
+                                                    }
+                                                    Err(err) => {
+                                                        if !handle_unauth(&err, state) {
+                                                            error.set(err.message);
+                                                        }
                                                     }
                                                 }
-                                            }
-                                            busy.set(false);
-                                        });
-                                    }
-                                },
-                            }
-                            span {
-                                "{item.text}"
-                                if !item.source.is_empty() {
-                                    small { class: "grocery-source", "{item.source}" }
-                                }
-                            }
-                        }
-                        button {
-                            class: "btn-quiet grocery-remove",
-                            r#type: "button",
-                            disabled: busy(),
-                            onclick: {
-                                let id = item.id;
-                                move |_| {
-                                    spawn(async move {
-                                        busy.set(true);
-                                        match api::delete(&format!("/api/grocery/{id}")).await {
-                                            Ok(()) => load(true),
-                                            Err(err) => {
-                                                if !handle_unauth(&err, state) {
-                                                    error.set(err.message);
-                                                }
+                                                busy.set(false);
+                                            });
+                                        }
+                                    },
+                                    div { class: "grocery-add-fields",
+                                        label { "How many"
+                                            input {
+                                                value: "{edit_quantity}",
+                                                autocomplete: "off",
+                                                oninput: move |evt| edit_quantity.set(evt.value()),
                                             }
                                         }
-                                        busy.set(false);
-                                    });
+                                        label { "Item"
+                                            input {
+                                                value: "{edit_text}",
+                                                autocomplete: "off",
+                                                oninput: move |evt| edit_text.set(evt.value()),
+                                            }
+                                        }
+                                        label { "Store"
+                                            input {
+                                                value: "{edit_store}",
+                                                autocomplete: "off",
+                                                list: "grocery-stores",
+                                                oninput: move |evt| edit_store.set(evt.value()),
+                                            }
+                                        }
+                                    }
+                                    div { class: "row",
+                                        button { r#type: "submit", disabled: busy(), "Save" }
+                                        button {
+                                            class: "btn-quiet",
+                                            r#type: "button",
+                                            onclick: move |_| editing.set(None),
+                                            "Cancel"
+                                        }
+                                    }
                                 }
-                            },
-                            "Remove"
+                            } else {
+                                label { class: "check",
+                                    input {
+                                        r#type: "checkbox",
+                                        checked: item.checked,
+                                        onchange: {
+                                            let id = item.id;
+                                            let checked = item.checked;
+                                            move |_| {
+                                                spawn(async move {
+                                                    busy.set(true);
+                                                    match api::send_json::<GroceryList, _>(
+                                                        "PUT",
+                                                        &format!("/api/grocery/{id}"),
+                                                        &serde_json::json!({ "checked": !checked }),
+                                                    ).await {
+                                                        Ok(data) => items.set(data.items),
+                                                        Err(err) => {
+                                                            if !handle_unauth(&err, state) {
+                                                                error.set(err.message);
+                                                            }
+                                                        }
+                                                    }
+                                                    busy.set(false);
+                                                });
+                                            }
+                                        },
+                                    }
+                                    span {
+                                        "{grocery_amount_line(&item)}"
+                                        if !item.source.is_empty() {
+                                            small { class: "grocery-source", "{item.source}" }
+                                        }
+                                    }
+                                }
+                                div { class: "grocery-item-actions",
+                                    button {
+                                        class: "btn-quiet",
+                                        r#type: "button",
+                                        disabled: busy(),
+                                        onclick: {
+                                            let id = item.id;
+                                            let text = item.text.clone();
+                                            let amount = item.quantity.clone();
+                                            let shop = item.store.clone();
+                                            move |_| {
+                                                edit_text.set(text.clone());
+                                                edit_quantity.set(amount.clone());
+                                                edit_store.set(shop.clone());
+                                                editing.set(Some(id));
+                                            }
+                                        },
+                                        "Edit"
+                                    }
+                                    button {
+                                        class: "btn-quiet grocery-remove",
+                                        r#type: "button",
+                                        disabled: busy(),
+                                        onclick: {
+                                            let id = item.id;
+                                            move |_| {
+                                                spawn(async move {
+                                                    busy.set(true);
+                                                    match api::delete(&format!("/api/grocery/{id}")).await {
+                                                        Ok(()) => load(true),
+                                                        Err(err) => {
+                                                            if !handle_unauth(&err, state) {
+                                                                error.set(err.message);
+                                                            }
+                                                        }
+                                                    }
+                                                    busy.set(false);
+                                                });
+                                            }
+                                        },
+                                        "Remove"
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -396,9 +396,14 @@ pub async fn add_grocery(
     let user = current_user(&state.db, &headers)?;
     let body = parse_json(&body)?;
     let org_id = plan_org(&state.db, &user, body.get("org_id").and_then(Value::as_i64))?;
-    let item = state
-        .db
-        .add_grocery(org_id, user.id, str_field(&body, "text"), "")?;
+    let item = state.db.add_grocery(
+        org_id,
+        user.id,
+        str_field(&body, "text"),
+        "",
+        str_field(&body, "quantity"),
+        str_field(&body, "store"),
+    )?;
     Ok(Json(json!({
         "item": item,
         "items": state.db.list_grocery(org_id)?,
@@ -460,7 +465,11 @@ pub async fn update_grocery(
     let body = parse_json(&body)?;
     let text = body.get("text").and_then(Value::as_str);
     let checked = body.get("checked").and_then(Value::as_bool);
-    let item = state.db.update_grocery(item_id, text, checked)?;
+    let quantity = body.get("quantity").and_then(Value::as_str);
+    let store = body.get("store").and_then(Value::as_str);
+    let item = state
+        .db
+        .update_grocery(item_id, text, checked, quantity, store)?;
     Ok(Json(json!({
         "item": item,
         "items": state.db.list_grocery(org_id)?,

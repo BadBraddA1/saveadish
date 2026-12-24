@@ -53,9 +53,9 @@ Keep the existing endpoints from `recipe-box/API.md`. Accept either structured i
 
 Each family unit has one shared plain list. It is not a pantry or inventory.
 
-- `GET /api/grocery?org=` returns `{ "org_id", "items": [{ "id", "text", "checked", "source" }] }`
-- `POST /api/grocery` with `{ "text", "org_id"? }` adds an item
-- `PUT /api/grocery/{id}` with `{ "checked"? , "text"? }` updates an item
+- `GET /api/grocery?org=` returns `{ "org_id", "items": [{ "id", "text", "quantity", "store", "checked", "source" }] }`
+- `POST /api/grocery` with `{ "text", "quantity"?, "store"?, "org_id"? }` adds an item
+- `PUT /api/grocery/{id}` with `{ "checked"? , "text"?, "quantity"?, "store"? }` updates an item
 - `DELETE /api/grocery/{id}` removes an item
 - `POST /api/grocery/from-week` with `{ "week_start"?, "org_id"? }` copies ingredient lines from that week's planned meals, skipping lines already on the list
 - `POST /api/grocery/clear-checked` removes checked items

@@ -1003,11 +1003,6 @@ textarea::placeholder {
     display: flex;
   }
 
-  .grocery-add {
-    grid-template-columns: 1fr auto;
-    align-items: end;
-  }
-
   .recipe-body {
     grid-template-columns: minmax(16rem, 22rem) 1fr;
     align-items: start;
@@ -1027,6 +1022,49 @@ textarea::placeholder {
   display: grid;
   gap: 0.7rem;
   margin: 1rem 0 0.4rem;
+}
+
+.grocery-add-fields {
+  display: grid;
+  gap: 0.55rem;
+  grid-template-columns: 7.4rem 1fr;
+}
+
+.grocery-add-fields label:last-child {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 800px) {
+  .grocery-add {
+    grid-template-columns: 1fr auto;
+    align-items: end;
+  }
+
+  .grocery-add-fields {
+    grid-template-columns: 8rem minmax(12rem, 1.4fr) minmax(10rem, 1fr);
+  }
+
+  .grocery-add-fields label:last-child {
+    grid-column: auto;
+  }
+}
+
+.grocery-store {
+  margin: 1.1rem 0 0.35rem;
+  font-size: 1.15rem;
+}
+
+.grocery-edit {
+  display: grid;
+  gap: 0.55rem;
+  grid-column: 1 / -1;
+}
+
+.grocery-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  justify-content: flex-end;
 }
 
 .grocery-tools {
@@ -1332,7 +1370,8 @@ textarea::placeholder {
   }
 
   .who {
-    display: none;
+    margin: 0;
+    font-size: 0.95rem;
   }
 
   .top-actions {
@@ -1436,16 +1475,6 @@ textarea::placeholder {
 
   .cook-main {
     padding-bottom: calc(0.6rem + env(safe-area-inset-bottom));
-  }
-}
-
-@media (max-width: 369px) {
-  .brand-name {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
   }
 }
 

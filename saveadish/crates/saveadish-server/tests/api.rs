@@ -905,14 +905,29 @@ async fn shared_family_grocery_list() {
         .json(
             "POST",
             "/api/grocery",
-            Some(json!({"text": "  milk  "})),
+            Some(json!({"text": "  milk  ", "quantity": " 2 ", "store": " Walmart "})),
             Some(&admin),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["item"]["text"], "milk");
+    assert_eq!(body["item"]["quantity"], "2");
+    assert_eq!(body["item"]["store"], "Walmart");
     assert_eq!(body["item"]["checked"], false);
     let milk_id = body["item"]["id"].as_i64().unwrap();
+
+    let (status, body, _) = app
+        .json(
+            "PUT",
+            &format!("/api/grocery/{milk_id}"),
+            Some(json!({"quantity": "1 gal", "store": "Costco"})),
+            Some(&admin),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["item"]["quantity"], "1 gal");
+    assert_eq!(body["item"]["store"], "Costco");
+    assert_eq!(body["item"]["checked"], false);
 
     let (status, body, _) = app
         .json(
@@ -967,6 +982,19 @@ async fn shared_family_grocery_list() {
         .collect();
     assert!(texts.contains(&"milk"));
     assert!(texts.iter().any(|text| text.contains("tomatoes")));
+    let tomatoes = body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["text"].as_str().unwrap_or("").contains("tomatoes"))
+        .unwrap();
+    assert!(
+        tomatoes["quantity"]
+            .as_str()
+            .unwrap_or("")
+            .contains('2'),
+        "{tomatoes}"
+    );
 
     let tomato_id = body["items"]
         .as_array()

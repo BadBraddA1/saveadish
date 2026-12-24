@@ -145,9 +145,6 @@ fn Shell() -> Element {
                     img { src: "/mark.svg", width: "32", height: "32", alt: "" }
                     span { class: "brand-name", "Saveadish" }
                 }
-                if !signed_in && in_saveadish_app() {
-                    a { class: "btn btn-quiet", href: "saveadish://change-server", "Change server" }
-                }
                 if signed_in {
                     p { class: "who", "{display_name}" }
                     nav { class: "top-actions", aria_label: "Main",
@@ -159,9 +156,6 @@ fn Shell() -> Element {
                             if admin {
                                 Link { class: "btn btn-quiet", to: Route::Admin {}, "Admin" }
                             }
-                        }
-                        if in_saveadish_app() {
-                            a { class: "btn btn-quiet", href: "saveadish://change-server", "Change server" }
                         }
                         button {
                             class: "btn btn-quiet sign-out",

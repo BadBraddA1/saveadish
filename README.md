@@ -22,7 +22,7 @@ Family recipes, photos, passwords, and API keys are not stored in this repositor
 
 ## Current app
 
-The live family book is a Rust server and a Dioxus website. A family unit can keep its own recipes, share a recipe with chosen family units or with everyone on the server, plan one to four meals a day, and sort recipes into categories such as Meals, Appetizers, Sides, and Desserts. Desserts and other non-meal categories stay out of automatic meal planning unless that category is marked for meal planning. Each family unit also has one shared grocery list. People can type items, check them off, and optionally copy this week's planned meals onto the list.
+The live family book is a Rust server and a Dioxus website. A family unit can keep its own recipes, share a recipe with chosen family units or with everyone on the server, plan one to four meals a day, and sort recipes into categories such as Meals, Appetizers, Sides, and Desserts. Desserts and other non-meal categories stay out of automatic meal planning unless that category is marked for meal planning. Each family unit also has one shared grocery list. People can type how many, the item, and the store, check items off, and optionally copy this week's planned meals onto the list.
 
 The iPhone project in `saveadish/ios/` is the first Xcode build for phone testing. It asks for the family server address and opens that book. A one-time invite link on the server's public address can open the installed app, fill in that server, and leave only a password to enter. The shared Rust iPhone and Android apps are still ahead.
 

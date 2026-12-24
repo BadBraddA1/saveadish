@@ -7,6 +7,8 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 
 const MAX_TEXT: usize = 240;
+const MAX_QUANTITY: usize = 40;
+const MAX_STORE: usize = 80;
 
 pub fn migrate(db: &Db) -> ApiResult<()> {
     db.conn().execute_batch(
@@ -24,6 +26,25 @@ pub fn migrate(db: &Db) -> ApiResult<()> {
         CREATE INDEX IF NOT EXISTS grocery_items_org ON grocery_items (org_id, id);
         "#,
     )?;
+    add_column(db, "quantity", "TEXT NOT NULL DEFAULT ''")?;
+    add_column(db, "store", "TEXT NOT NULL DEFAULT ''")?;
+    Ok(())
+}
+
+fn add_column(db: &Db, column: &str, decl: &str) -> ApiResult<()> {
+    let conn = db.conn();
+    let mut stmt = conn.prepare("PRAGMA table_info(grocery_items)")?;
+    let names = stmt.query_map([], |row| row.get::<_, String>(1))?;
+    for name in names {
+        if name? == column {
+            return Ok(());
+        }
+    }
+    drop(stmt);
+    conn.execute(
+        &format!("ALTER TABLE grocery_items ADD COLUMN {column} {decl}"),
+        [],
+    )?;
     Ok(())
 }
 
@@ -34,6 +55,22 @@ pub fn clean_text(text: &str) -> ApiResult<String> {
     }
     if text.chars().count() > MAX_TEXT {
         return Err(ApiError::bad_request("Keep each list item shorter."));
+    }
+    Ok(text.to_string())
+}
+
+pub fn clean_quantity(text: &str) -> ApiResult<String> {
+    clean_optional(text, MAX_QUANTITY, "Keep the amount shorter.")
+}
+
+pub fn clean_store(text: &str) -> ApiResult<String> {
+    clean_optional(text, MAX_STORE, "Keep the store name shorter.")
+}
+
+fn clean_optional(text: &str, max: usize, too_long: &str) -> ApiResult<String> {
+    let text = text.trim();
+    if text.chars().count() > max {
+        return Err(ApiError::bad_request(too_long));
     }
     Ok(text.to_string())
 }
@@ -49,7 +86,7 @@ impl Db {
     pub fn list_grocery(&self, org_id: i64) -> ApiResult<Vec<Value>> {
         let conn = self.conn();
         let mut stmt = conn.prepare(
-            "SELECT id, org_id, text, checked, source, created_at, updated_at
+            "SELECT id, org_id, text, checked, source, quantity, store, created_at, updated_at
              FROM grocery_items WHERE org_id = ? ORDER BY id",
         )?;
         let rows = stmt.query_map(params![org_id], item_from_row)?;
@@ -59,7 +96,7 @@ impl Db {
     pub fn grocery_item(&self, item_id: i64) -> ApiResult<Value> {
         let conn = self.conn();
         conn.query_row(
-            "SELECT id, org_id, text, checked, source, created_at, updated_at
+            "SELECT id, org_id, text, checked, source, quantity, store, created_at, updated_at
              FROM grocery_items WHERE id = ?",
             params![item_id],
             item_from_row,
@@ -74,14 +111,18 @@ impl Db {
         user_id: i64,
         text: &str,
         source: &str,
+        quantity: &str,
+        store: &str,
     ) -> ApiResult<Value> {
         let text = clean_text(text)?;
+        let quantity = clean_quantity(quantity)?;
+        let store = clean_store(store)?;
         let stamp = now();
         let conn = self.conn();
         conn.execute(
-            "INSERT INTO grocery_items (org_id, text, checked, source, created_by, created_at, updated_at)
-             VALUES (?, ?, 0, ?, ?, ?, ?)",
-            params![org_id, text, source.trim(), user_id, stamp, stamp],
+            "INSERT INTO grocery_items (org_id, text, checked, source, quantity, store, created_by, created_at, updated_at)
+             VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?)",
+            params![org_id, text, source.trim(), quantity, store, user_id, stamp, stamp],
         )?;
         let id = conn.last_insert_rowid();
         drop(conn);
@@ -93,12 +134,30 @@ impl Db {
         item_id: i64,
         text: Option<&str>,
         checked: Option<bool>,
+        quantity: Option<&str>,
+        store: Option<&str>,
     ) -> ApiResult<Value> {
         let current = self.grocery_item(item_id)?;
         let next_text = match text {
             Some(value) => clean_text(value)?,
             None => current
                 .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+        };
+        let next_quantity = match quantity {
+            Some(value) => clean_quantity(value)?,
+            None => current
+                .get("quantity")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+        };
+        let next_store = match store {
+            Some(value) => clean_store(value)?,
+            None => current
+                .get("store")
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_string(),
@@ -110,8 +169,15 @@ impl Db {
                 .unwrap_or(false)
         });
         self.conn().execute(
-            "UPDATE grocery_items SET text = ?, checked = ?, updated_at = ? WHERE id = ?",
-            params![next_text, if next_checked { 1 } else { 0 }, now(), item_id],
+            "UPDATE grocery_items SET text = ?, checked = ?, quantity = ?, store = ?, updated_at = ? WHERE id = ?",
+            params![
+                next_text,
+                if next_checked { 1 } else { 0 },
+                next_quantity,
+                next_store,
+                now(),
+                item_id
+            ],
         )?;
         self.grocery_item(item_id)
     }
@@ -165,27 +231,82 @@ pub fn add_from_week(
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
-        let lines = recipe
-            .get("ingredient_lines")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        for line in lines {
-            let Some(text) = line.as_str() else {
-                continue;
-            };
-            let Ok(text) = clean_text(text) else {
+        for (quantity, text) in week_items(&recipe) {
+            let Ok(text) = clean_text(&text) else {
                 continue;
             };
             let key = normalize(&text);
             if !seen_text.insert(key) {
                 continue;
             }
-            db.add_grocery(org_id, user_id, &text, &title)?;
+            db.add_grocery(org_id, user_id, &text, &title, &quantity, "")?;
             added += 1;
         }
     }
     Ok((db.list_grocery(org_id)?, added))
+}
+
+fn week_items(recipe: &Value) -> Vec<(String, String)> {
+    let ingredients = recipe
+        .get("ingredients")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if !ingredients.is_empty() {
+        return ingredients
+            .iter()
+            .filter_map(|ingredient| {
+                let item = ingredient
+                    .get("item")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                let prep = ingredient
+                    .get("prep")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                let original = ingredient
+                    .get("original")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                let text = if !item.is_empty() && !prep.is_empty() {
+                    format!("{item}, {prep}")
+                } else if !item.is_empty() {
+                    item.to_string()
+                } else if !original.is_empty() {
+                    original.to_string()
+                } else {
+                    return None;
+                };
+                let amount = ingredient
+                    .get("amount")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                let unit = ingredient
+                    .get("unit")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                let quantity = [amount, unit]
+                    .into_iter()
+                    .filter(|part| !part.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                Some((quantity, text))
+            })
+            .collect();
+    }
+    recipe
+        .get("ingredient_lines")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|line| line.as_str().map(|text| (String::new(), text.to_string())))
+        .collect()
 }
 
 fn item_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
@@ -195,7 +316,9 @@ fn item_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
         "text": row.get::<_, String>(2)?,
         "checked": row.get::<_, i64>(3)? != 0,
         "source": row.get::<_, String>(4)?,
-        "created_at": row.get::<_, String>(5)?,
-        "updated_at": row.get::<_, String>(6)?,
+        "quantity": row.get::<_, String>(5)?,
+        "store": row.get::<_, String>(6)?,
+        "created_at": row.get::<_, String>(7)?,
+        "updated_at": row.get::<_, String>(8)?,
     }))
 }

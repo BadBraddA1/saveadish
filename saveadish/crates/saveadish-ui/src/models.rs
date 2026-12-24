@@ -479,6 +479,10 @@ pub struct GroceryItem {
     pub checked: bool,
     #[serde(default)]
     pub source: String,
+    #[serde(default)]
+    pub quantity: String,
+    #[serde(default)]
+    pub store: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
