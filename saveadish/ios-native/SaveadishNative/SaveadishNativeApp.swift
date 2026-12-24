@@ -3,13 +3,18 @@ import SwiftUI
 @main
 struct SaveadishNativeApp: App {
     @StateObject private var session = SessionStore()
+    @StateObject private var cookTimer = CookTimerController()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(session)
+                .environmentObject(cookTimer)
                 .tint(Color("AccentColor"))
-                .task { await session.restore() }
+                .task {
+                    cookTimer.restoreIfNeeded()
+                    await session.restore()
+                }
         }
     }
 }

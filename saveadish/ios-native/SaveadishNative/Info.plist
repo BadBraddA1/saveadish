@@ -28,6 +28,8 @@
 	<string>Saveadish uses the camera to photograph a recipe.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Saveadish uses your photos so you can import a recipe picture.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

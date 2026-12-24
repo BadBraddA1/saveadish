@@ -1,17 +1,15 @@
+import Combine
 import SwiftUI
 import UIKit
 
 struct CookView: View {
+    @EnvironmentObject private var cookTimer: CookTimerController
     let recipe: Recipe
 
     @State private var stepIndex = 0
     @State private var showIngredients = false
     @State private var keepScreenOn = false
     @State private var isVisible = false
-    @State private var remainingSeconds: Int?
-    @State private var timerRunning = false
-    @State private var timerFinished = false
-    @State private var timerTask: Task<Void, Never>?
 
     private var steps: [RecipeStep] { recipe.steps }
 
@@ -23,6 +21,10 @@ struct CookView: View {
     private var stepCountText: String {
         if steps.isEmpty { return "No steps" }
         return "Step \(stepIndex + 1) of \(steps.count)"
+    }
+
+    private var timerBelongsHere: Bool {
+        cookTimer.recipeID == nil || cookTimer.recipeID == recipe.id
     }
 
     var body: some View {
@@ -58,17 +60,18 @@ struct CookView: View {
         .onAppear {
             isVisible = true
             syncIdleTimer()
+            cookTimer.restoreIfNeeded()
+            cookTimer.refreshFromClock()
         }
         .onDisappear {
             isVisible = false
             UIApplication.shared.isIdleTimerDisabled = false
-            stopTimer()
         }
         .onChange(of: keepScreenOn) { _, _ in
             syncIdleTimer()
         }
-        .onChange(of: stepIndex) { _, _ in
-            stopTimer()
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+            cookTimer.refreshFromClock()
         }
     }
 
@@ -96,7 +99,9 @@ struct CookView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
 
-                if let minutes = currentStep?.timerMinutes, minutes > 0 {
+                if cookTimer.isActive {
+                    timerPanel(minutes: currentStep?.timerMinutes)
+                } else if let minutes = currentStep?.timerMinutes, minutes > 0 {
                     timerPanel(minutes: minutes)
                 }
             }
@@ -104,25 +109,46 @@ struct CookView: View {
         }
     }
 
-    private func timerPanel(minutes: Double) -> some View {
+    private func timerPanel(minutes: Double?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let remainingSeconds {
-                Text(timerFinished ? "Time's up" : clockText(remainingSeconds))
+            if cookTimer.isActive {
+                Text(cookTimer.finished ? "Time's up" : clockText(cookTimer.remainingSeconds() ?? 0))
                     .font(.largeTitle.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(timerFinished ? Color.accentColor : Color.primary)
-                    .accessibilityLabel(timerFinished ? "Timer finished" : "\(remainingSeconds) seconds remaining")
+                    .foregroundStyle(cookTimer.finished ? Color.accentColor : Color.primary)
+                    .accessibilityLabel(cookTimer.finished ? "Timer finished" : "\(cookTimer.remainingSeconds() ?? 0) seconds remaining")
+                if !timerBelongsHere {
+                    Text("This timer is for \(cookTimer.recipeTitle).")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else if !cookTimer.stepLabel.isEmpty {
+                    Text(cookTimer.stepLabel)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                if cookTimer.isRunning || cookTimer.pausedRemaining != nil {
+                    Text("This timer stays on the Lock Screen and Dynamic Island.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if !cookTimer.liveActivityNote.isEmpty {
+                    Text(cookTimer.liveActivityNote)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 HStack {
-                    if timerRunning {
-                        Button("Pause") { pauseTimer() }
-                    } else if !timerFinished {
-                        Button("Resume") { resumeTimer() }
+                    if cookTimer.isRunning {
+                        Button("Pause") { cookTimer.pause() }
+                    } else if cookTimer.pausedRemaining != nil {
+                        Button("Resume") { cookTimer.resume() }
                     }
-                    Button("Cancel", role: .destructive) { stopTimer() }
+                    Button(cookTimer.finished ? "Dismiss" : "Cancel", role: cookTimer.finished ? nil : .destructive) {
+                        cookTimer.cancel()
+                    }
                 }
                 .buttonStyle(.bordered)
-            } else {
+            } else if let minutes, minutes > 0 {
                 Button {
-                    startTimer(minutes: minutes)
+                    cookTimer.start(recipe: recipe, stepIndex: stepIndex, minutes: minutes)
                 } label: {
                     Label("Start timer · \(timerLabel(minutes))", systemImage: "timer")
                         .frame(maxWidth: .infinity)
@@ -208,48 +234,6 @@ struct CookView: View {
     private func clockText(_ seconds: Int) -> String {
         let clamped = max(0, seconds)
         return String(format: "%d:%02d", clamped / 60, clamped % 60)
-    }
-
-    private func startTimer(minutes: Double) {
-        remainingSeconds = max(1, Int((minutes * 60).rounded()))
-        timerFinished = false
-        resumeTimer()
-    }
-
-    private func resumeTimer() {
-        guard let remainingSeconds, remainingSeconds > 0 else { return }
-        timerRunning = true
-        timerFinished = false
-        timerTask?.cancel()
-        timerTask = Task { @MainActor in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                if Task.isCancelled { return }
-                guard var remaining = self.remainingSeconds else { return }
-                remaining -= 1
-                self.remainingSeconds = remaining
-                if remaining <= 0 {
-                    timerRunning = false
-                    timerFinished = true
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    return
-                }
-            }
-        }
-    }
-
-    private func pauseTimer() {
-        timerTask?.cancel()
-        timerTask = nil
-        timerRunning = false
-    }
-
-    private func stopTimer() {
-        timerTask?.cancel()
-        timerTask = nil
-        timerRunning = false
-        timerFinished = false
-        remainingSeconds = nil
     }
 
     private func syncIdleTimer() {
