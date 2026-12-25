@@ -26,7 +26,7 @@ targets:
         INFOPLIST_FILE: SaveadishNative/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        CURRENT_PROJECT_VERSION: 9
+        CURRENT_PROJECT_VERSION: 10
         MARKETING_VERSION: 0.1
         GENERATE_INFOPLIST_FILE: NO
   SaveadishNativeWidgets:
@@ -41,7 +41,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: us.saveadish.native.widgets
         PRODUCT_NAME: SaveadishNativeWidgets
         INFOPLIST_FILE: SaveadishNativeWidgets/Info.plist
-        CURRENT_PROJECT_VERSION: 9
+        CURRENT_PROJECT_VERSION: 10
         MARKETING_VERSION: 0.1
         GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES

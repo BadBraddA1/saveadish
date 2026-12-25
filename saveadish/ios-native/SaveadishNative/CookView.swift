@@ -62,6 +62,7 @@ struct CookView: View {
         .onAppear {
             isVisible = true
             syncIdleTimer()
+            cookTimer.prepareAlerts()
             cookTimer.restoreIfNeeded()
             cookTimer.refreshFromClock()
         }
@@ -201,13 +202,24 @@ struct CookView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                if cookTimer.isRunning || cookTimer.pausedRemaining != nil {
+                if cookTimer.finished {
+                    Text(cookTimer.alarmPlaying
+                         ? "The alarm keeps ringing until you dismiss it."
+                         : "Time's up.")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                } else if cookTimer.isRunning || cookTimer.pausedRemaining != nil {
                     Text("This timer stays on the Lock Screen and Dynamic Island.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 if !cookTimer.liveActivityNote.isEmpty {
                     Text(cookTimer.liveActivityNote)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if !cookTimer.alertNote.isEmpty {
+                    Text(cookTimer.alertNote)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -221,11 +233,15 @@ struct CookView: View {
                             .buttonStyle(.borderedProminent)
                             .controlSize(.large)
                     }
-                    Button(cookTimer.finished ? "Dismiss" : "Cancel", role: cookTimer.finished ? nil : .destructive) {
-                        cookTimer.cancel()
+                    if cookTimer.finished {
+                        Button("Dismiss") { cookTimer.cancel() }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                    } else {
+                        Button("Cancel", role: .destructive) { cookTimer.cancel() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
                 }
             } else if let minutes, minutes > 0 {
                 Button {

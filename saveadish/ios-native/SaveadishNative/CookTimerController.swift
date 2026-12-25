@@ -1,5 +1,7 @@
 import ActivityKit
+import AVFoundation
 import Foundation
+import SwiftUI
 import UIKit
 import UserNotifications
 
@@ -13,10 +15,18 @@ final class CookTimerController: ObservableObject {
     @Published private(set) var pausedRemaining: Int?
     @Published private(set) var finished = false
     @Published private(set) var liveActivityNote = ""
+    @Published private(set) var alertNote = ""
+    @Published private(set) var alarmPlaying = false
 
     private var activity: Activity<CookTimerAttributes>?
     private var finishTask: Task<Void, Never>?
+    private var alarmPlayer: AVAudioPlayer?
+    private var notificationGeneration = 0
     private let notificationID = "saveadish.native.cook-timer"
+
+    init() {
+        CookTimerNotificationDelegate.shared.controller = self
+    }
 
     var isActive: Bool {
         endDate != nil || pausedRemaining != nil || finished
@@ -33,8 +43,13 @@ final class CookTimerController: ObservableObject {
         return max(0, Int(endDate.timeIntervalSince(date).rounded(.up)))
     }
 
+    func prepareAlerts() {
+        Task { await ensureNotificationPermission() }
+    }
+
     func start(recipe: Recipe, stepIndex: Int, minutes: Double) {
         let seconds = max(1, Int((minutes * 60).rounded()))
+        stopAlarm()
         recipeID = recipe.id
         recipeTitle = recipe.title
         stepLabel = recipe.steps.isEmpty ? "Cook timer" : "Step \(stepIndex + 1) of \(recipe.steps.count)"
@@ -43,6 +58,7 @@ final class CookTimerController: ObservableObject {
         finished = false
         endDate = Date().addingTimeInterval(TimeInterval(seconds))
         liveActivityNote = ""
+        alertNote = ""
         Task { await beginLiveActivity() }
         scheduleFinishWatch()
         scheduleNotification(after: seconds)
@@ -72,6 +88,7 @@ final class CookTimerController: ObservableObject {
         finishTask?.cancel()
         finishTask = nil
         cancelNotification()
+        stopAlarm()
         recipeID = nil
         recipeTitle = ""
         stepLabel = ""
@@ -80,6 +97,7 @@ final class CookTimerController: ObservableObject {
         pausedRemaining = nil
         finished = false
         liveActivityNote = ""
+        alertNote = ""
         Task { await endLiveActivity() }
     }
 
@@ -98,6 +116,9 @@ final class CookTimerController: ObservableObject {
         if finished {
             endDate = nil
             pausedRemaining = nil
+            if UIApplication.shared.applicationState == .active {
+                startAlarm()
+            }
         } else if isRunning {
             scheduleFinishWatch()
         }
@@ -106,6 +127,29 @@ final class CookTimerController: ObservableObject {
     func refreshFromClock() {
         guard isRunning, let remaining = remainingSeconds(), remaining <= 0 else { return }
         markFinished()
+    }
+
+    func handleScenePhase(_ phase: ScenePhase) {
+        switch phase {
+        case .active:
+            refreshFromClock()
+            if finished {
+                startAlarm()
+            }
+        case .background:
+            stopAlarm()
+        default:
+            break
+        }
+    }
+
+    func notificationArrived() {
+        refreshFromClock()
+        if !finished, let endDate, endDate <= Date() {
+            markFinished()
+        } else if finished, UIApplication.shared.applicationState == .active {
+            startAlarm()
+        }
     }
 
     private func scheduleFinishWatch() {
@@ -125,7 +169,49 @@ final class CookTimerController: ObservableObject {
         endDate = nil
         finishTask = nil
         UINotificationFeedbackGenerator().notificationOccurred(.success)
+        if UIApplication.shared.applicationState == .active {
+            startAlarm()
+        }
         Task { await updateLiveActivity() }
+    }
+
+    private func startAlarm() {
+        guard finished else { return }
+        if alarmPlayer?.isPlaying == true {
+            alarmPlaying = true
+            return
+        }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: [.duckOthers])
+            try session.setActive(true)
+            guard let url = Bundle.main.url(forResource: "CookTimerAlarm", withExtension: "wav") else {
+                alertNote = "The timer finished, but the alarm sound is missing from the app."
+                return
+            }
+            let player = try AVAudioPlayer(contentsOf: url)
+            player.numberOfLoops = -1
+            player.volume = 1
+            player.prepareToPlay()
+            guard player.play() else {
+                alertNote = "The timer finished, but the alarm could not start."
+                return
+            }
+            alarmPlayer = player
+            alarmPlaying = true
+            if alertNote.hasPrefix("The timer finished") {
+                alertNote = ""
+            }
+        } catch {
+            alertNote = "The timer finished, but the alarm sound could not play."
+        }
+    }
+
+    private func stopAlarm() {
+        alarmPlayer?.stop()
+        alarmPlayer = nil
+        alarmPlaying = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     private func beginLiveActivity() async {
@@ -154,7 +240,16 @@ final class CookTimerController: ObservableObject {
 
     private func updateLiveActivity() async {
         guard let activity else { return }
-        await activity.update(currentContent())
+        if finished, UIApplication.shared.applicationState != .active {
+            let alert = AlertConfiguration(
+                title: "Time's up",
+                body: LocalizedStringResource(stringLiteral: recipeTitle.isEmpty ? "The cook timer finished." : "\(recipeTitle) timer finished."),
+                sound: .named("CookTimerChime.caf")
+            )
+            await activity.update(currentContent(), alertConfiguration: alert)
+        } else {
+            await activity.update(currentContent())
+        }
     }
 
     private func endLiveActivity() async {
@@ -177,21 +272,70 @@ final class CookTimerController: ObservableObject {
 
     private func scheduleNotification(after seconds: Int) {
         cancelNotification()
+        notificationGeneration += 1
+        let generation = notificationGeneration
         Task {
-            let center = UNUserNotificationCenter.current()
-            let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
-            guard granted else { return }
+            let granted = await ensureNotificationPermission()
+            guard generation == notificationGeneration else { return }
+            guard granted else {
+                alertNote = "Notifications are off for Saveadish. The timer will still ring while the app is open."
+                return
+            }
             let content = UNMutableNotificationContent()
             content.title = "Time's up"
             content.body = recipeTitle.isEmpty ? "The cook timer finished." : "\(recipeTitle) timer finished."
-            content.sound = .default
+            content.sound = UNNotificationSound(named: UNNotificationSoundName("CookTimerChime.caf"))
+            content.interruptionLevel = .timeSensitive
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(max(1, seconds)), repeats: false)
             let request = UNNotificationRequest(identifier: notificationID, content: content, trigger: trigger)
-            try? await center.add(request)
+            try? await UNUserNotificationCenter.current().add(request)
         }
     }
 
     private func cancelNotification() {
+        notificationGeneration += 1
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [notificationID])
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [notificationID])
+    }
+
+    @discardableResult
+    private func ensureNotificationPermission() async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        switch settings.authorizationStatus {
+        case .authorized, .provisional, .ephemeral:
+            return true
+        case .denied:
+            return false
+        case .notDetermined:
+            return (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        @unknown default:
+            return false
+        }
+    }
+}
+
+final class CookTimerNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = CookTimerNotificationDelegate()
+    weak var controller: CookTimerController?
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        await MainActor.run {
+            controller?.notificationArrived()
+        }
+        // The in-app alarm is already looping, so the banner should not add a second chime.
+        return [.banner, .list]
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        await MainActor.run {
+            controller?.notificationArrived()
+        }
     }
 }

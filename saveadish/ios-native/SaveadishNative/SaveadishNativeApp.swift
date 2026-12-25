@@ -1,9 +1,15 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct SaveadishNativeApp: App {
     @StateObject private var session = SessionStore()
     @StateObject private var cookTimer = CookTimerController()
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        UNUserNotificationCenter.current().delegate = CookTimerNotificationDelegate.shared
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -15,6 +21,9 @@ struct SaveadishNativeApp: App {
                 .task {
                     cookTimer.restoreIfNeeded()
                     await session.restore()
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    cookTimer.handleScenePhase(phase)
                 }
         }
     }
