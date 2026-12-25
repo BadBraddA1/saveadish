@@ -4,6 +4,7 @@ struct ScannedGroceryProduct: Identifiable, Equatable {
     var barcode: String
     var name: String
     var packageSize: String
+    var imageURL: String
     var found: Bool
 
     var id: String { barcode }
@@ -30,7 +31,7 @@ enum BarcodeLookup {
 
         var components = URLComponents(string: "https://world.openfoodfacts.org/api/v3/product/\(barcode).json")
         components?.queryItems = [
-            URLQueryItem(name: "fields", value: "product_name,generic_name,brands,quantity")
+            URLQueryItem(name: "fields", value: "product_name,generic_name,brands,quantity,image_front_url,image_front_small_url,image_url")
         ]
         guard let url = components?.url else { throw BarcodeLookupError.badBarcode }
 
@@ -51,10 +52,14 @@ enum BarcodeLookup {
             genericName: product?.genericName ?? "",
             brands: product?.brands ?? ""
         )
+        let imageURL = [product?.imageFrontURL, product?.imageFrontSmallURL, product?.imageURL]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty } ?? ""
         return ScannedGroceryProduct(
             barcode: barcode,
             name: name,
             packageSize: (product?.quantity ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+            imageURL: imageURL,
             found: !name.isEmpty
         )
     }
@@ -87,10 +92,16 @@ private struct OFFProduct: Decodable {
     var genericName: String?
     var brands: String?
     var quantity: String?
+    var imageFrontURL: String?
+    var imageFrontSmallURL: String?
+    var imageURL: String?
 
     enum CodingKeys: String, CodingKey {
         case brands, quantity
         case productName = "product_name"
         case genericName = "generic_name"
+        case imageFrontURL = "image_front_url"
+        case imageFrontSmallURL = "image_front_small_url"
+        case imageURL = "image_url"
     }
 }

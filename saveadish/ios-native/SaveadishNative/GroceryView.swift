@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftUI
+import UIKit
 
 struct GroceryView: View {
     @EnvironmentObject var session: SessionStore
@@ -18,6 +19,7 @@ struct GroceryView: View {
     @State private var showingScanner = false
     @State private var lookingUpBarcode = false
     @State private var scanNote = ""
+    @State private var scannedImageURL = ""
     @FocusState private var focusedField: AddField?
 
     private enum AddField {
@@ -152,10 +154,8 @@ struct GroceryView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-            } else if !scanNote.isEmpty {
-                Text(scanNote)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+            } else if !scanNote.isEmpty || !scannedImageURL.isEmpty {
+                scannedProductPreview
             }
 
             labeledField("How many") {
@@ -219,6 +219,25 @@ struct GroceryView: View {
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .animation(.easeOut(duration: 0.2), value: showingScanner)
+    }
+
+    private var scannedProductPreview: some View {
+        HStack(alignment: .center, spacing: 12) {
+            ScannedProductPhoto(imageURL: scannedImageURL)
+                .frame(width: 84, height: 84)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(scannedImageURL.isEmpty ? "No picture listed" : "Listed picture")
+                    .font(.subheadline.weight(.semibold))
+                Text(scanNote.isEmpty ? "Check the picture and name before adding." : scanNote)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     private func labeledField<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -476,6 +495,7 @@ struct GroceryView: View {
     private func openScanner() async {
         errorMessage = ""
         scanNote = ""
+        scannedImageURL = ""
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             showingScanner = true
@@ -496,18 +516,24 @@ struct GroceryView: View {
         errorMessage = ""
         note = ""
         scanNote = ""
+        scannedImageURL = ""
         defer { lookingUpBarcode = false }
         do {
             let product = try await BarcodeLookup.lookup(code)
+            scannedImageURL = product.imageURL
             if product.found {
                 itemText = product.name
                 if quantity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     quantity = "1"
                 }
-                if product.packageSize.isEmpty {
-                    scanNote = "Scanned \(product.name). Check how many and the store, then add it."
+                if product.imageURL.isEmpty {
+                    scanNote = product.packageSize.isEmpty
+                        ? "Scanned \(product.name). No picture is listed, so check the name before adding."
+                        : "Scanned \(product.name), \(product.packageSize). No picture is listed, so check the name before adding."
+                } else if product.packageSize.isEmpty {
+                    scanNote = "Scanned \(product.name). Check the picture, how many, and the store, then add it."
                 } else {
-                    scanNote = "Scanned \(product.name), \(product.packageSize). Check how many and the store, then add it."
+                    scanNote = "Scanned \(product.name), \(product.packageSize). Check the picture, how many, and the store, then add it."
                 }
                 focusedField = .quantity
             } else {
@@ -540,6 +566,7 @@ struct GroceryView: View {
             store = shop
             lastGroceryStore = shop
             scanNote = ""
+            scannedImageURL = ""
             focusedField = .item
         } catch {
             errorMessage = error.localizedDescription
@@ -630,6 +657,58 @@ struct GroceryView: View {
             errorMessage = error.localizedDescription
         }
         busy = false
+    }
+}
+
+private struct ScannedProductPhoto: View {
+    let imageURL: String
+
+    @State private var image: UIImage?
+    @State private var failed = false
+
+    var body: some View {
+        ZStack {
+            Brand.ground.opacity(0.35)
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else if imageURL.isEmpty || failed {
+                Image(systemName: "photo")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+            }
+        }
+        .clipped()
+        .task(id: imageURL) {
+            await load()
+        }
+        .accessibilityLabel(image == nil ? "No product picture" : "Listed product picture")
+    }
+
+    @MainActor
+    private func load() async {
+        image = nil
+        failed = false
+        guard let url = URL(string: imageURL), !imageURL.isEmpty else {
+            failed = true
+            return
+        }
+        var request = URLRequest(url: url)
+        request.setValue("SaveadishNative/0.1 (https://saveadish.bradd.us)", forHTTPHeaderField: "User-Agent")
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200..<300).contains(status), let loaded = UIImage(data: data) else {
+                failed = true
+                return
+            }
+            image = loaded
+        } catch {
+            failed = true
+        }
     }
 }
 
