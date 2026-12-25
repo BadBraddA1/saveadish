@@ -5,6 +5,7 @@ import UserNotifications
 struct SaveadishNativeApp: App {
     @StateObject private var session = SessionStore()
     @StateObject private var cookTimer = CookTimerController()
+    @StateObject private var ingredientChecks = IngredientCheckStore()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -16,6 +17,7 @@ struct SaveadishNativeApp: App {
             RootView()
                 .environmentObject(session)
                 .environmentObject(cookTimer)
+                .environmentObject(ingredientChecks)
                 .tint(Color("AccentColor"))
                 .bookBackground()
                 .task {

@@ -4,6 +4,7 @@ import UIKit
 struct CookView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var cookTimer: CookTimerController
+    @EnvironmentObject private var ingredientChecks: IngredientCheckStore
     @Environment(\.colorScheme) private var scheme
     let recipe: Recipe
 
@@ -14,7 +15,6 @@ struct CookView: View {
     @State private var isMarkingCooked = false
     @State private var cookedMessage = ""
     @State private var cookError = ""
-    @State private var checkedIngredients: Set<String> = []
 
     private var steps: [RecipeStep] { recipe.steps }
 
@@ -59,6 +59,8 @@ struct CookView: View {
         }
         .sheet(isPresented: $showIngredients) {
             ingredientsSheet
+                .environmentObject(session)
+                .environmentObject(ingredientChecks)
         }
         .onAppear {
             isVisible = true
@@ -66,10 +68,6 @@ struct CookView: View {
             cookTimer.prepareAlerts()
             cookTimer.restoreIfNeeded()
             cookTimer.refreshFromClock()
-            checkedIngredients = IngredientChecks.pruned(
-                IngredientChecks.load(recipeID: recipe.id),
-                ingredients: recipe.ingredients
-            )
         }
         .onDisappear {
             isVisible = false
@@ -322,10 +320,9 @@ struct CookView: View {
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            if !checkedIngredients.isEmpty {
+                            if ingredientChecks.gatheredCount(recipeID: recipe.id, ingredients: recipe.ingredients) > 0 {
                                 Button("Uncheck all") {
-                                    checkedIngredients = []
-                                    IngredientChecks.clear(recipeID: recipe.id)
+                                    ingredientChecks.clear(recipeID: recipe.id)
                                 }
                                 .font(.subheadline.weight(.semibold))
                             }
@@ -333,10 +330,20 @@ struct CookView: View {
                         ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { index, ingredient in
                             IngredientCheckRow(
                                 ingredient: ingredient,
-                                checked: checkedIngredients.contains(IngredientChecks.itemKey(index: index, ingredient: ingredient)),
+                                checked: ingredientChecks.isChecked(
+                                    recipeID: recipe.id,
+                                    index: index,
+                                    ingredient: ingredient,
+                                    ingredients: recipe.ingredients
+                                ),
                                 showsCard: true
                             ) {
-                                toggleIngredient(index: index, ingredient: ingredient)
+                                ingredientChecks.toggle(
+                                    recipeID: recipe.id,
+                                    index: index,
+                                    ingredient: ingredient,
+                                    ingredients: recipe.ingredients
+                                )
                             }
                         }
                     }
@@ -356,23 +363,11 @@ struct CookView: View {
     }
 
     private var ingredientProgressText: String {
-        let gathered = recipe.ingredients.enumerated().filter { index, ingredient in
-            checkedIngredients.contains(IngredientChecks.itemKey(index: index, ingredient: ingredient))
-        }.count
+        let gathered = ingredientChecks.gatheredCount(recipeID: recipe.id, ingredients: recipe.ingredients)
         if gathered == 0 {
             return "Tap an ingredient when you have it."
         }
         return "\(gathered) of \(recipe.ingredients.count) gathered"
-    }
-
-    private func toggleIngredient(index: Int, ingredient: Ingredient) {
-        let key = IngredientChecks.itemKey(index: index, ingredient: ingredient)
-        if checkedIngredients.contains(key) {
-            checkedIngredients.remove(key)
-        } else {
-            checkedIngredients.insert(key)
-        }
-        IngredientChecks.save(recipeID: recipe.id, keys: checkedIngredients)
     }
 
     private func goToStep(_ next: Int) {
@@ -404,8 +399,7 @@ struct CookView: View {
         defer { isMarkingCooked = false }
         do {
             try await session.api.markCooked(id: recipe.id)
-            checkedIngredients = []
-            IngredientChecks.clear(recipeID: recipe.id)
+            ingredientChecks.clear(recipeID: recipe.id)
             cookedMessage = "Marked as cooked today."
             cookError = ""
         } catch {

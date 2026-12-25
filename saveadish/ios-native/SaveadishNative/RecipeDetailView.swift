@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RecipeDetailView: View {
     @EnvironmentObject var session: SessionStore
+    @EnvironmentObject private var ingredientChecks: IngredientCheckStore
     let recipeID: Int
 
     @State private var recipe: Recipe?
@@ -11,7 +12,6 @@ struct RecipeDetailView: View {
     @State private var cookedMessage = ""
     @State private var isMarkingCooked = false
     @State private var editing = false
-    @State private var checkedIngredients: Set<String> = []
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -52,15 +52,17 @@ struct RecipeDetailView: View {
             if let recipe {
                 RecipeEditView(recipe: recipe) { saved in
                     self.recipe = saved
-                    checkedIngredients = IngredientChecks.pruned(checkedIngredients, ingredients: saved.ingredients)
-                    IngredientChecks.save(recipeID: recipeID, keys: checkedIngredients)
+                    ingredientChecks.replace(
+                        recipeID: recipeID,
+                        keys: ingredientChecks.keys(recipeID: recipeID, ingredients: saved.ingredients),
+                        ingredients: saved.ingredients
+                    )
                 }
                 .environmentObject(session)
             }
         }
         .refreshable { await load() }
         .task(id: recipeID) { await load() }
-        .onAppear { loadIngredientChecks() }
         .alert("Could not mark as cooked", isPresented: cookErrorPresented) {
             Button("OK", role: .cancel) { cookError = "" }
         } message: {
@@ -153,15 +155,24 @@ struct RecipeDetailView: View {
                         ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { index, ingredient in
                             IngredientCheckRow(
                                 ingredient: ingredient,
-                                checked: checkedIngredients.contains(IngredientChecks.itemKey(index: index, ingredient: ingredient))
+                                checked: ingredientChecks.isChecked(
+                                    recipeID: recipeID,
+                                    index: index,
+                                    ingredient: ingredient,
+                                    ingredients: recipe.ingredients
+                                )
                             ) {
-                                toggleIngredient(index: index, ingredient: ingredient)
+                                ingredientChecks.toggle(
+                                    recipeID: recipeID,
+                                    index: index,
+                                    ingredient: ingredient,
+                                    ingredients: recipe.ingredients
+                                )
                             }
                         }
-                        if !checkedIngredients.isEmpty {
+                        if ingredientChecks.gatheredCount(recipeID: recipeID, ingredients: recipe.ingredients) > 0 {
                             Button("Uncheck all") {
-                                checkedIngredients = []
-                                IngredientChecks.clear(recipeID: recipeID)
+                                ingredientChecks.clear(recipeID: recipeID)
                             }
                             .font(.subheadline.weight(.semibold))
                         }
@@ -248,31 +259,12 @@ struct RecipeDetailView: View {
     }
 
     private func ingredientProgress(_ recipe: Recipe) -> some View {
-        let gathered = recipe.ingredients.enumerated().filter { index, ingredient in
-            checkedIngredients.contains(IngredientChecks.itemKey(index: index, ingredient: ingredient))
-        }.count
+        let gathered = ingredientChecks.gatheredCount(recipeID: recipeID, ingredients: recipe.ingredients)
         return Text(gathered == 0
                     ? "Tap an ingredient when you have it."
                     : "\(gathered) of \(recipe.ingredients.count) gathered")
             .font(.subheadline)
             .foregroundStyle(.secondary)
-    }
-
-    private func toggleIngredient(index: Int, ingredient: Ingredient) {
-        let key = IngredientChecks.itemKey(index: index, ingredient: ingredient)
-        if checkedIngredients.contains(key) {
-            checkedIngredients.remove(key)
-        } else {
-            checkedIngredients.insert(key)
-        }
-        IngredientChecks.save(recipeID: recipeID, keys: checkedIngredients)
-    }
-
-    private func loadIngredientChecks() {
-        checkedIngredients = IngredientChecks.load(recipeID: recipeID)
-        if let recipe {
-            checkedIngredients = IngredientChecks.pruned(checkedIngredients, ingredients: recipe.ingredients)
-        }
     }
 
     private func stepRow(index: Int, step: RecipeStep) -> some View {
@@ -321,7 +313,13 @@ struct RecipeDetailView: View {
         }
         do {
             recipe = try await session.api.recipe(id: recipeID)
-            loadIngredientChecks()
+            if let recipe {
+                ingredientChecks.replace(
+                    recipeID: recipeID,
+                    keys: ingredientChecks.keys(recipeID: recipeID, ingredients: recipe.ingredients),
+                    ingredients: recipe.ingredients
+                )
+            }
             errorMessage = ""
         } catch is CancellationError {
             return
@@ -338,8 +336,7 @@ struct RecipeDetailView: View {
         do {
             try await session.api.markCooked(id: recipeID)
             recipe = try await session.api.recipe(id: recipeID)
-            checkedIngredients = []
-            IngredientChecks.clear(recipeID: recipeID)
+            ingredientChecks.clear(recipeID: recipeID)
             cookedMessage = "Marked as cooked today."
             cookError = ""
         } catch {

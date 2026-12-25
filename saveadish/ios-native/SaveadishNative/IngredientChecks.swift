@@ -1,5 +1,50 @@
 import SwiftUI
 
+@MainActor
+final class IngredientCheckStore: ObservableObject {
+    @Published private var checksByRecipe: [Int: Set<String>] = [:]
+
+    func keys(recipeID: Int, ingredients: [Ingredient]) -> Set<String> {
+        let stored = checksByRecipe[recipeID] ?? IngredientChecks.load(recipeID: recipeID)
+        return IngredientChecks.pruned(stored, ingredients: ingredients)
+    }
+
+    func isChecked(recipeID: Int, index: Int, ingredient: Ingredient, ingredients: [Ingredient]) -> Bool {
+        keys(recipeID: recipeID, ingredients: ingredients)
+            .contains(IngredientChecks.itemKey(index: index, ingredient: ingredient))
+    }
+
+    func gatheredCount(recipeID: Int, ingredients: [Ingredient]) -> Int {
+        let checked = keys(recipeID: recipeID, ingredients: ingredients)
+        return ingredients.enumerated().filter { index, ingredient in
+            checked.contains(IngredientChecks.itemKey(index: index, ingredient: ingredient))
+        }.count
+    }
+
+    func toggle(recipeID: Int, index: Int, ingredient: Ingredient, ingredients: [Ingredient]) {
+        var checked = keys(recipeID: recipeID, ingredients: ingredients)
+        let key = IngredientChecks.itemKey(index: index, ingredient: ingredient)
+        if checked.contains(key) {
+            checked.remove(key)
+        } else {
+            checked.insert(key)
+        }
+        checksByRecipe[recipeID] = checked
+        IngredientChecks.save(recipeID: recipeID, keys: checked)
+    }
+
+    func replace(recipeID: Int, keys: Set<String>, ingredients: [Ingredient]) {
+        let pruned = IngredientChecks.pruned(keys, ingredients: ingredients)
+        checksByRecipe[recipeID] = pruned
+        IngredientChecks.save(recipeID: recipeID, keys: pruned)
+    }
+
+    func clear(recipeID: Int) {
+        checksByRecipe[recipeID] = []
+        IngredientChecks.clear(recipeID: recipeID)
+    }
+}
+
 enum IngredientChecks {
     static func storageKey(recipeID: Int) -> String {
         "saveadish.native.ingredientChecks.\(recipeID)"
