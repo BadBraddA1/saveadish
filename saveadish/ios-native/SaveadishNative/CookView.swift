@@ -2,19 +2,28 @@ import SwiftUI
 import UIKit
 
 struct CookView: View {
+    @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var cookTimer: CookTimerController
+    @Environment(\.colorScheme) private var scheme
     let recipe: Recipe
 
     @State private var stepIndex = 0
     @State private var showIngredients = false
     @State private var keepScreenOn = false
     @State private var isVisible = false
+    @State private var isMarkingCooked = false
+    @State private var cookedMessage = ""
+    @State private var cookError = ""
 
     private var steps: [RecipeStep] { recipe.steps }
 
     private var currentStep: RecipeStep? {
         guard steps.indices.contains(stepIndex) else { return nil }
         return steps[stepIndex]
+    }
+
+    private var isLastStep: Bool {
+        steps.isEmpty || stepIndex + 1 >= steps.count
     }
 
     private var stepCountText: String {
@@ -29,14 +38,12 @@ struct CookView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
             stepBody
-            Divider()
-            controls
         }
-        .background(Color(.systemBackground))
+        .bookBackground()
         .navigationTitle(recipe.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -45,13 +52,9 @@ struct CookView: View {
                     Label("Ingredients", systemImage: "list.bullet")
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                Toggle(isOn: $keepScreenOn) {
-                    Label("Keep screen on", systemImage: keepScreenOn ? "sun.max.fill" : "sun.max")
-                }
-                .toggleStyle(.button)
-                .accessibilityLabel("Keep screen on")
-            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            controls
         }
         .sheet(isPresented: $showIngredients) {
             ingredientsSheet
@@ -69,40 +72,110 @@ struct CookView: View {
         .onChange(of: keepScreenOn) { _, _ in
             syncIdleTimer()
         }
+        .alert("Could not mark as cooked", isPresented: cookErrorPresented) {
+            Button("OK", role: .cancel) { cookError = "" }
+        } message: {
+            Text(cookError)
+        }
+    }
+
+    private var cookErrorPresented: Binding<Bool> {
+        Binding(
+            get: { !cookError.isEmpty },
+            set: { if !$0 { cookError = "" } }
+        )
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(stepCountText)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-            Text(recipe.title)
-                .font(.headline)
-                .foregroundStyle(.primary)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(stepCountText)
+                    .font(Brand.title(.title3).weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                Spacer(minLength: 8)
+                Button {
+                    keepScreenOn.toggle()
+                } label: {
+                    Label(keepScreenOn ? "Screen stays on" : "Keep screen on", systemImage: keepScreenOn ? "sun.max.fill" : "sun.max")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(keepScreenOn ? Color("AccentInk") : Color.primary)
+                .background(keepScreenOn ? Color.accentColor : Brand.card(scheme), in: Capsule())
+                .accessibilityAddTraits(keepScreenOn ? .isSelected : [])
+            }
+
+            if !steps.isEmpty {
+                progressTrack
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .accessibilityElement(children: .combine)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var progressTrack: some View {
+        GeometryReader { proxy in
+            let progress = steps.isEmpty ? 0 : CGFloat(stepIndex + 1) / CGFloat(steps.count)
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Brand.ground.opacity(scheme == .dark ? 0.28 : 0.7))
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: max(10, proxy.size.width * progress))
+            }
+        }
+        .frame(height: 8)
+        .accessibilityHidden(true)
+        .animation(.easeOut(duration: 0.22), value: stepIndex)
     }
 
     private var stepBody: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Text(currentStep?.text ?? "This recipe has no steps yet. You can still read the ingredients.")
-                    .font(.title2)
-                    .foregroundStyle(.primary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-
+            VStack(alignment: .leading, spacing: 16) {
+                stepCard
                 if cookTimer.isActive {
                     timerPanel(minutes: currentStep?.timerMinutes)
                 } else if let minutes = currentStep?.timerMinutes, minutes > 0 {
                     timerPanel(minutes: minutes)
                 }
+                if !cookedMessage.isEmpty {
+                    Label(cookedMessage, systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                }
             }
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 24)
         }
+    }
+
+    private var stepCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if !steps.isEmpty {
+                Text("\(stepIndex + 1)")
+                    .font(Brand.title(.largeTitle).weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
+            }
+            Text(currentStep?.text ?? "This recipe has no steps yet. You can still read the ingredients.")
+                .font(Brand.title(.title).weight(.semibold))
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .lineSpacing(4)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .id(stepIndex)
+        .transition(.opacity.combined(with: .move(edge: .trailing)))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(stepCountText)
+        .accessibilityValue(currentStep?.text ?? "This recipe has no steps yet.")
     }
 
     private func timerPanel(minutes: Double?) -> some View {
@@ -138,84 +211,110 @@ struct CookView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                HStack {
+                HStack(spacing: 10) {
                     if cookTimer.isRunning {
                         Button("Pause") { cookTimer.pause() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
                     } else if cookTimer.pausedRemaining != nil {
                         Button("Resume") { cookTimer.resume() }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
                     }
                     Button(cookTimer.finished ? "Dismiss" : "Cancel", role: cookTimer.finished ? nil : .destructive) {
                         cookTimer.cancel()
                     }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
                 }
-                .buttonStyle(.bordered)
             } else if let minutes, minutes > 0 {
                 Button {
                     cookTimer.start(recipe: recipe, stepIndex: stepIndex, minutes: minutes)
                 } label: {
-                    Label("Start timer · \(timerLabel(minutes))", systemImage: "timer")
+                    Label("Start \(timerLabel(minutes)) timer", systemImage: "timer")
+                        .font(.headline)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
             }
         }
-        .padding(16)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private var controls: some View {
         HStack(spacing: 12) {
             Button("Previous") {
-                stepIndex = max(0, stepIndex - 1)
+                goToStep(stepIndex - 1)
             }
             .buttonStyle(.bordered)
             .controlSize(.large)
             .disabled(stepIndex == 0 || steps.isEmpty)
+            .frame(maxWidth: .infinity)
 
-            Spacer()
-
-            Button("Ingredients") {
-                showIngredients = true
+            if isLastStep {
+                Button {
+                    Task { await markCooked() }
+                } label: {
+                    if isMarkingCooked {
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        Text(cookedMessage.isEmpty ? "We cooked this" : "Cooked")
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(isMarkingCooked || !cookedMessage.isEmpty)
+                .frame(maxWidth: .infinity)
+            } else {
+                Button("Next") {
+                    goToStep(stepIndex + 1)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-
-            Spacer()
-
-            Button("Next") {
-                stepIndex = min(steps.count - 1, stepIndex + 1)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(steps.isEmpty || stepIndex + 1 >= steps.count)
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .background(.bar)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(Brand.paper(scheme).opacity(0.96))
     }
 
     private var ingredientsSheet: some View {
         NavigationStack {
-            List {
-                if recipe.ingredients.isEmpty {
-                    Text("No ingredients listed.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, ingredient in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(ingredient.line)
-                            if ingredient.optional {
-                                Text("optional")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if recipe.ingredients.isEmpty {
+                        Text("No ingredients listed.")
+                            .foregroundStyle(.secondary)
+                            .padding(16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    } else {
+                        ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, ingredient in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(ingredient.line)
+                                    .font(.body)
+                                if ingredient.optional {
+                                    Text("optional")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                }
                             }
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                     }
                 }
+                .padding(20)
             }
-            .listStyle(.insetGrouped)
+            .bookBackground()
             .navigationTitle("Ingredients")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -225,6 +324,13 @@ struct CookView: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private func goToStep(_ next: Int) {
+        guard steps.indices.contains(next) else { return }
+        withAnimation(.easeOut(duration: 0.22)) {
+            stepIndex = next
+        }
     }
 
     private func timerLabel(_ minutes: Double) -> String {
@@ -241,5 +347,18 @@ struct CookView: View {
 
     private func syncIdleTimer() {
         UIApplication.shared.isIdleTimerDisabled = isVisible && keepScreenOn
+    }
+
+    @MainActor
+    private func markCooked() async {
+        isMarkingCooked = true
+        defer { isMarkingCooked = false }
+        do {
+            try await session.api.markCooked(id: recipe.id)
+            cookedMessage = "Marked as cooked today."
+            cookError = ""
+        } catch {
+            cookError = error.localizedDescription
+        }
     }
 }
