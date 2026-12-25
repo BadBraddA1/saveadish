@@ -3,6 +3,7 @@ import SwiftUI
 struct GroceryView: View {
     @EnvironmentObject var session: SessionStore
     @AppStorage("saveadish.native.lastGroceryStore") private var lastGroceryStore = ""
+    @Environment(\.colorScheme) private var scheme
 
     @State private var items: [GroceryItem] = []
     @State private var quantity = ""
@@ -69,13 +70,15 @@ struct GroceryView: View {
     var body: some View {
         NavigationStack {
             List {
-                addSection
-                toolsSection
-                statusSection
-                listSection
+                addCard
+                toolsRow
+                statusRows
+                listRows
             }
-            .listStyle(.insetGrouped)
-            .navigationTitle("Grocery list")
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .bookBackground()
+            .navigationTitle("List")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -99,23 +102,33 @@ struct GroceryView: View {
         }
     }
 
-    private var addSection: some View {
-        Section {
-            TextField("Item", text: $itemText)
+    private var addCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Add an item")
+                .font(Brand.title(.title3).weight(.semibold))
+            TextField("Milk, bread, onions…", text: $itemText)
                 .textInputAutocapitalization(.sentences)
                 .focused($focusedField, equals: .item)
                 .disabled(busy)
+                .padding(12)
+                .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .onSubmit { focusedField = .quantity }
-            TextField("How many", text: $quantity)
-                .textInputAutocapitalization(.never)
-                .focused($focusedField, equals: .quantity)
-                .disabled(busy)
-                .onSubmit { focusedField = .store }
-            TextField("Store", text: $store)
-                .textInputAutocapitalization(.words)
-                .focused($focusedField, equals: .store)
-                .disabled(busy)
-                .onSubmit { Task { await addItem() } }
+            HStack(spacing: 10) {
+                TextField("How many", text: $quantity)
+                    .textInputAutocapitalization(.never)
+                    .focused($focusedField, equals: .quantity)
+                    .disabled(busy)
+                    .padding(12)
+                    .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .onSubmit { focusedField = .store }
+                TextField("Store", text: $store)
+                    .textInputAutocapitalization(.words)
+                    .focused($focusedField, equals: .store)
+                    .disabled(busy)
+                    .padding(12)
+                    .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .onSubmit { Task { await addItem() } }
+            }
             if !knownStores.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -128,21 +141,24 @@ struct GroceryView: View {
                             }
                         }
                     }
-                    .padding(.vertical, 2)
                 }
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             }
             Button {
                 Task { await addItem() }
             } label: {
-                Label("Add to list", systemImage: "plus.circle.fill")
+                Label("Add to list", systemImage: "plus")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
             }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
             .disabled(busy || itemText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        } header: {
-            Text("Add an item")
-        } footer: {
-            Text("The store stays filled after you add, so the next item can go to the same place.")
         }
+        .padding(16)
+        .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
     }
 
     private func storeChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -154,17 +170,21 @@ struct GroceryView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(selected ? Color("AccentInk") : Color.primary)
-        .background(selected ? Color.accentColor : Color(.secondarySystemFill), in: Capsule())
+        .background(selected ? Color.accentColor : Brand.paper(scheme), in: Capsule())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private var toolsSection: some View {
-        Section {
+    private var toolsRow: some View {
+        HStack(spacing: 10) {
             Button {
                 Task { await addFromWeek() }
             } label: {
-                Label("Add this week's meals", systemImage: "calendar.badge.plus")
+                Label("This week's meals", systemImage: "calendar.badge.plus")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
             }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
             .disabled(busy)
 
             if checkedCount > 0 {
@@ -172,135 +192,158 @@ struct GroceryView: View {
                     Task { await clearChecked() }
                 } label: {
                     Label("Clear checked", systemImage: "checkmark.circle")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 .disabled(busy)
             }
         }
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
     }
 
     @ViewBuilder
-    private var statusSection: some View {
+    private var statusRows: some View {
         if !note.isEmpty {
-            Section {
-                Text(note)
-                    .foregroundStyle(.secondary)
-            }
+            Text(note)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 8, trailing: 20))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
         }
         if !errorMessage.isEmpty, !items.isEmpty {
-            Section {
+            VStack(alignment: .leading, spacing: 8) {
                 Label(errorMessage, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.red)
                 Button("Try again") {
                     Task { await load(quiet: false) }
                 }
             }
+            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 8, trailing: 20))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         }
     }
 
     @ViewBuilder
-    private var listSection: some View {
+    private var listRows: some View {
         if loading && items.isEmpty {
-            Section {
-                HStack {
-                    Spacer()
-                    ProgressView("Loading the list…")
-                    Spacer()
-                }
-                .padding(.vertical, 24)
-            }
+            ProgressView("Loading the list…")
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 32)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
         } else if items.isEmpty && errorMessage.isEmpty {
-            Section {
-                ContentUnavailableView(
-                    "The list is empty",
-                    systemImage: "cart",
-                    description: Text("Add an item, or copy this week's meals if you want those ingredients.")
-                )
-                .frame(maxWidth: .infinity)
-                .listRowBackground(Color.clear)
-            }
+            ContentUnavailableView(
+                "The list is empty",
+                systemImage: "cart",
+                description: Text("Add an item, or copy this week's meals if you want those ingredients.")
+            )
+            .frame(maxWidth: .infinity)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         } else if items.isEmpty {
-            Section {
-                ContentUnavailableView(
-                    "Could not load the list",
-                    systemImage: "exclamationmark.triangle",
-                    description: Text(errorMessage)
-                )
-                .frame(maxWidth: .infinity)
-                .listRowBackground(Color.clear)
-                Button("Try again") {
-                    Task { await load(quiet: false) }
-                }
+            ContentUnavailableView(
+                "Could not load the list",
+                systemImage: "exclamationmark.triangle",
+                description: Text(errorMessage)
+            )
+            .frame(maxWidth: .infinity)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            Button("Try again") {
+                Task { await load(quiet: false) }
             }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         } else {
-            Section {
-                Text(openCount == 1 ? "1 item left" : "\(openCount) items left")
-                    .foregroundStyle(.secondary)
-                    .font(.subheadline)
-            }
+            Text(openCount == 1 ? "1 item left" : "\(openCount) items left")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+                .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 4, trailing: 20))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
 
             ForEach(storeGroups, id: \.name) { group in
-                Section(group.name) {
-                    ForEach(group.items) { item in
-                        groceryRow(item)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button(role: .destructive) {
-                                    Task { await deleteItem(item) }
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
-                                Button {
-                                    editingItem = item
-                                } label: {
-                                    Label("Edit", systemImage: "pencil")
-                                }
-                                .tint(Color.accentColor)
+                Text(group.name)
+                    .font(Brand.title(.title3).weight(.semibold))
+                    .listRowInsets(EdgeInsets(top: 14, leading: 20, bottom: 6, trailing: 20))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+
+                ForEach(group.items) { item in
+                    groceryRow(item)
+                        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                Task { await deleteItem(item) }
+                            } label: {
+                                Label("Delete", systemImage: "trash")
                             }
-                    }
+                            Button {
+                                editingItem = item
+                            } label: {
+                                Label("Edit", systemImage: "pencil")
+                            }
+                            .tint(Color.accentColor)
+                        }
                 }
             }
         }
     }
 
     private func groceryRow(_ item: GroceryItem) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             Button {
                 Task { await toggleChecked(item) }
             } label: {
-                Image(systemName: item.checked ? "checkmark.circle.fill" : "circle")
-                    .font(.title2)
-                    .foregroundStyle(item.checked ? Color.accentColor : Color.secondary)
-                    .accessibilityLabel(item.checked ? "Checked" : "Not checked")
+                HStack(alignment: .center, spacing: 12) {
+                    Image(systemName: item.checked ? "checkmark.circle.fill" : "circle")
+                        .font(.title2)
+                        .foregroundStyle(item.checked ? Color.accentColor : Color.secondary)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(amountLine(item))
+                            .font(.body.weight(.semibold))
+                            .strikethrough(item.checked)
+                            .foregroundStyle(item.checked ? Color.secondary : Color.primary)
+                            .multilineTextAlignment(.leading)
+                        if !item.source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Text(item.source)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(busy)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(amountLine(item))
-                    .font(.body)
-                    .strikethrough(item.checked)
-                    .foregroundStyle(item.checked ? .secondary : .primary)
-                if !item.source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(item.source)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Spacer(minLength: 8)
+            .accessibilityLabel(item.checked ? "\(amountLine(item)), checked" : amountLine(item))
+            .accessibilityHint(item.checked ? "Unchecks this item" : "Checks this item off")
 
             Button {
                 editingItem = item
             } label: {
                 Image(systemName: "pencil")
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
                     .accessibilityLabel("Edit \(item.text)")
             }
             .buttonStyle(.plain)
             .disabled(busy)
         }
-        .padding(.vertical, 4)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        .padding(.leading, 14)
+        .padding(.trailing, 6)
+        .padding(.vertical, 8)
+        .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func amountLine(_ item: GroceryItem) -> String {
@@ -444,6 +487,7 @@ private struct GroceryEditSheet: View {
     let onSave: (String, String, String) async -> Bool
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
     @State private var text: String
     @State private var quantity: String
     @State private var store: String
@@ -461,40 +505,34 @@ private struct GroceryEditSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    LabeledContent("How many") {
-                        TextField("Optional", text: $quantity)
-                            .textInputAutocapitalization(.never)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    LabeledContent("Item") {
-                        TextField("Item", text: $text)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    LabeledContent("Store") {
-                        TextField("Any store", text: $store)
-                            .textInputAutocapitalization(.words)
-                            .multilineTextAlignment(.trailing)
-                    }
-                } footer: {
-                    Text("Leave the store blank to file this under Any store.")
-                }
-                if !knownStores.isEmpty {
-                    Section("Stores already on the list") {
-                        Button("Any store") { store = "" }
-                        ForEach(knownStores, id: \.self) { name in
-                            Button(name) { store = name }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    editField(title: "How many", text: $quantity, capitalization: .never)
+                    editField(title: "Item", text: $text, capitalization: .sentences)
+                    editField(title: "Store", text: $store, capitalization: .words)
+                    if !knownStores.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Stores already on the list")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            storePick("Any store", selected: store.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                                store = ""
+                            }
+                            ForEach(knownStores, id: \.self) { name in
+                                storePick(name, selected: store.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame) {
+                                    store = name
+                                }
+                            }
                         }
                     }
-                }
-                if !localError.isEmpty {
-                    Section {
+                    if !localError.isEmpty {
                         Text(localError)
                             .foregroundStyle(.red)
                     }
                 }
+                .padding(20)
             }
+            .bookBackground()
             .navigationTitle("Edit item")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -511,6 +549,34 @@ private struct GroceryEditSheet: View {
             }
         }
         .presentationDetents([.large])
+    }
+
+    private func editField(title: String, text: Binding<String>, capitalization: TextInputAutocapitalization) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            TextField(title, text: text)
+                .textInputAutocapitalization(capitalization)
+                .padding(12)
+                .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
+
+    private func storePick(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+            .padding(14)
+            .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private func save() async {
