@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PlanView: View {
     @EnvironmentObject var session: SessionStore
+    @Environment(\.colorScheme) private var scheme
 
     @State private var plan: MealPlan?
     @State private var loading = true
@@ -12,12 +13,16 @@ struct PlanView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                statusSection
-                weekSection
-                suggestionsSection
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    statusRows
+                    weekContent
+                    suggestionsContent
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
             }
-            .listStyle(.insetGrouped)
+            .bookBackground()
             .navigationTitle("This week")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
@@ -46,15 +51,14 @@ struct PlanView: View {
     }
 
     @ViewBuilder
-    private var statusSection: some View {
+    private var statusRows: some View {
         if !note.isEmpty {
-            Section {
-                Text(note)
-                    .foregroundStyle(.secondary)
-            }
+            Text(note)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         }
         if !errorMessage.isEmpty, plan != nil {
-            Section {
+            VStack(alignment: .leading, spacing: 8) {
                 Label(errorMessage, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.red)
                 Button("Try again") {
@@ -65,87 +69,103 @@ struct PlanView: View {
     }
 
     @ViewBuilder
-    private var weekSection: some View {
+    private var weekContent: some View {
         if loading && plan == nil {
-            Section {
-                HStack {
-                    Spacer()
-                    ProgressView("Loading this week…")
-                    Spacer()
-                }
-                .padding(.vertical, 24)
-            }
+            ProgressView("Loading this week…")
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 32)
         } else if let plan {
-            Section {
-                Text(weekRange(plan))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Text("Choose a recipe for each day.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+            weekIntro(plan)
 
             if plan.days.isEmpty {
-                Section {
-                    ContentUnavailableView(
-                        "No days this week",
-                        systemImage: "calendar",
-                        description: Text("The server did not send any days for this week.")
-                    )
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
-                }
+                ContentUnavailableView(
+                    "No days this week",
+                    systemImage: "calendar",
+                    description: Text("The server did not send any days for this week.")
+                )
+                .frame(maxWidth: .infinity)
             } else {
                 ForEach(plan.days) { day in
-                    Section {
-                        dayRows(day, mealsPerDay: max(day.meals.count, 1))
-                    } header: {
-                        dayHeader(day)
-                    }
+                    dayCard(day)
                 }
             }
         } else {
-            Section {
-                ContentUnavailableView(
-                    "Could not load this week",
-                    systemImage: "exclamationmark.triangle",
-                    description: Text(errorMessage.isEmpty ? "Try again in a moment." : errorMessage)
-                )
-                .frame(maxWidth: .infinity)
-                .listRowBackground(Color.clear)
-                Button("Try again") {
-                    Task { await load(quiet: false) }
-                }
+            ContentUnavailableView(
+                "Could not load this week",
+                systemImage: "exclamationmark.triangle",
+                description: Text(errorMessage.isEmpty ? "Try again in a moment." : errorMessage)
+            )
+            .frame(maxWidth: .infinity)
+            Button("Try again") {
+                Task { await load(quiet: false) }
+            }
+            .buttonStyle(.borderedProminent)
+        }
+    }
+
+    private func weekIntro(_ plan: MealPlan) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(weekRange(plan))
+                .font(Brand.title(.title3).weight(.semibold))
+            Text("Choose a recipe for each day.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func dayCard(_ day: PlanDay) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            dayHeader(day)
+            dayRows(day, mealsPerDay: max(day.meals.count, 1))
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            if isToday(day.date) {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Color.accentColor.opacity(0.45), lineWidth: 2)
             }
         }
     }
 
     @ViewBuilder
-    private var suggestionsSection: some View {
+    private var suggestionsContent: some View {
         if let plan, !plan.suggestions.isEmpty {
-            Section {
-                ForEach(plan.suggestions) { suggestion in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(suggestion.title)
-                            .font(.headline)
-                        if !suggestion.reason.isEmpty {
-                            Text(suggestion.reason)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        Button {
-                            Task { await addSuggestion(suggestion) }
-                        } label: {
-                            Label("Add to this week", systemImage: "plus.circle")
-                        }
-                        .disabled(busy)
+            Text("Suggestions")
+                .font(Brand.title(.title3).weight(.semibold))
+                .padding(.top, 8)
+
+            Text("These meals have not been cooked lately.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+
+            ForEach(plan.suggestions) { suggestion in
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(suggestion.title)
+                        .font(Brand.title(.headline).weight(.semibold))
+                    if !suggestion.reason.isEmpty {
+                        Text(suggestion.reason)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
-                    .padding(.vertical, 4)
+                    Button {
+                        Task { await addSuggestion(suggestion) }
+                    } label: {
+                        Label("Add to this week", systemImage: "plus")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .disabled(busy)
                 }
-            } header: {
-                Text("Suggestions")
-            } footer: {
-                Text("These meals have not been cooked lately.")
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         }
     }
@@ -157,16 +177,29 @@ struct PlanView: View {
             Button {
                 openPicker(for: day, meal: meals.first)
             } label: {
-                HStack {
+                HStack(spacing: 12) {
                     Image(systemName: "calendar.badge.plus")
-                        .foregroundStyle(.secondary)
-                    Text("\(day.name) is open")
-                        .foregroundStyle(.secondary)
+                        .font(.title3)
+                        .foregroundStyle(Color.accentColor)
+                        .frame(width: 44, height: 44)
+                        .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(day.name) is open")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text("Choose a recipe")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                     Spacer()
                     Text("Choose")
-                        .font(.subheadline)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
                 }
+                .padding(10)
+                .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
+            .buttonStyle(.plain)
             .disabled(busy)
         } else {
             ForEach(meals, id: \.slot) { meal in
@@ -179,34 +212,41 @@ struct PlanView: View {
         Button {
             openPicker(for: day, meal: meal)
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Image(systemName: meal.recipe == nil ? "circle" : "fork.knife")
-                    .foregroundStyle(meal.recipe == nil ? Color.secondary : Color.accentColor)
-                    .accessibilityHidden(true)
+            HStack(alignment: .center, spacing: 12) {
+                mealThumb(meal)
                 VStack(alignment: .leading, spacing: 2) {
                     if showLabel, !meal.label.isEmpty {
                         Text(meal.label)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
                     }
                     if let recipe = meal.recipe {
                         Text(recipe.title)
-                            .font(.body)
+                            .font(Brand.title(.headline).weight(.semibold))
                             .foregroundStyle(.primary)
+                            .multilineTextAlignment(.leading)
                     } else {
                         Text(showLabel && !meal.label.isEmpty ? "\(meal.label) is open" : "\(day.name) is open")
-                            .font(.body)
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(.secondary)
                     }
                 }
-                Spacer()
+                Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
-                    .font(.footnote)
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
             }
+            .padding(10)
+            .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
+        .buttonStyle(.plain)
         .disabled(busy)
-        .swipeActions(edge: .trailing, allowsFullSwipe: meal.recipe != nil) {
+        .contextMenu {
+            Button {
+                openPicker(for: day, meal: meal)
+            } label: {
+                Label("Choose", systemImage: "book")
+            }
             if meal.recipe != nil {
                 Button(role: .destructive) {
                     Task { await assign(day: day.day, slot: meal.slot, recipeId: nil) }
@@ -214,26 +254,40 @@ struct PlanView: View {
                     Label("Clear", systemImage: "xmark")
                 }
             }
-            Button {
-                openPicker(for: day, meal: meal)
-            } label: {
-                Label("Choose", systemImage: "book")
-            }
-            .tint(Color.accentColor)
+        }
+    }
+
+    @ViewBuilder
+    private func mealThumb(_ meal: PlanMeal) -> some View {
+        if let photo = meal.recipe?.photoUrl, !photo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            RecipeRemoteImage(photoPath: photo)
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        } else {
+            Image(systemName: meal.recipe == nil ? "circle" : "fork.knife")
+                .font(.title3)
+                .foregroundStyle(meal.recipe == nil ? Color.secondary : Color.accentColor)
+                .frame(width: 56, height: 56)
+                .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .accessibilityHidden(true)
         }
     }
 
     private func dayHeader(_ day: PlanDay) -> some View {
-        HStack {
+        HStack(alignment: .firstTextBaseline) {
             Text(day.name)
+                .font(Brand.title(.title3).weight(.semibold))
             Spacer()
             Text(prettyDate(day.date))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
             if isToday(day.date) {
                 Text("Today")
                     .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.accentColor.opacity(0.15), in: Capsule())
+                    .foregroundStyle(Color("AccentInk"))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.accentColor, in: Capsule())
             }
         }
     }
@@ -371,6 +425,7 @@ private struct PlanPickTarget: Identifiable, Hashable {
 private struct RecipePickerSheet: View {
     @EnvironmentObject var session: SessionStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
 
     let target: PlanPickTarget
     let hasRecipe: Bool
@@ -408,30 +463,24 @@ private struct RecipePickerSheet: View {
                         )
                     )
                 } else {
-                    List(recipes) { recipe in
-                        Button {
-                            Task { await pick(recipe) }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(recipe.title)
-                                    .font(.body)
-                                    .foregroundStyle(.primary)
-                                if !recipe.totalTime.isEmpty {
-                                    Text(recipe.totalTime)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                } else if !recipe.lastCooked.isEmpty {
-                                    Text("Last cooked \(recipe.lastCooked)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                    ScrollView {
+                        LazyVStack(spacing: 12) {
+                            ForEach(recipes) { recipe in
+                                Button {
+                                    Task { await pick(recipe) }
+                                } label: {
+                                    pickerRow(recipe)
                                 }
+                                .buttonStyle(.plain)
+                                .disabled(busy)
                             }
                         }
-                        .disabled(busy)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
                     }
-                    .listStyle(.insetGrouped)
                 }
             }
+            .bookBackground()
             .navigationTitle("Choose for \(target.title)")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, prompt: "Search recipes")
@@ -456,13 +505,42 @@ private struct RecipePickerSheet: View {
                         .foregroundStyle(.red)
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(.bar)
+                        .background(Brand.card(scheme))
                 }
             }
             .task(id: query) {
                 await loadRecipes()
             }
         }
+    }
+
+    private func pickerRow(_ recipe: Recipe) -> some View {
+        HStack(alignment: .center, spacing: 14) {
+            RecipeRemoteImage(photoPath: recipe.photoUrl)
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(recipe.title)
+                    .font(Brand.title(.headline).weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.leading)
+                if !recipe.totalTime.isEmpty {
+                    Text(recipe.totalTime)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if !recipe.lastCooked.isEmpty {
+                    Text("Last cooked \(recipe.lastCooked)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "plus.circle.fill")
+                .font(.title3)
+                .foregroundStyle(Color.accentColor)
+        }
+        .padding(12)
+        .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func loadRecipes() async {

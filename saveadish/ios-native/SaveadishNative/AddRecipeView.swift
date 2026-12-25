@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AddRecipeView: View {
     @EnvironmentObject var session: SessionStore
+    @Environment(\.colorScheme) private var scheme
 
     @State private var method: AddRecipeMethod = .link
     @State private var phase: AddRecipePhase = .input
@@ -18,40 +19,35 @@ struct AddRecipeView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                if phase != .saved {
-                    Section {
-                        Picker("How to add", selection: $method) {
-                            ForEach(AddRecipeMethod.allCases) { item in
-                                Text(item.title).tag(item)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .disabled(busy || phase == .importing)
-                        .onChange(of: method) { _, newMethod in
-                            resetForMethod(newMethod)
-                        }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if phase != .saved {
+                        methodCard
                     }
-                }
 
-                switch phase {
-                case .input:
-                    inputSection
-                case .importing:
-                    importingSection
-                case .review:
-                    reviewSection
-                case .saved:
-                    savedSection
-                }
+                    switch phase {
+                    case .input:
+                        inputCard
+                    case .importing:
+                        importingCard
+                    case .review:
+                        reviewCards
+                    case .saved:
+                        savedCard
+                    }
 
-                if !errorMessage.isEmpty {
-                    Section {
+                    if !errorMessage.isEmpty {
                         Text(errorMessage)
                             .foregroundStyle(.red)
+                            .padding(16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
             }
+            .bookBackground()
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
@@ -81,109 +77,216 @@ struct AddRecipeView: View {
         }
     }
 
+    private var methodCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("How to add")
+                .font(Brand.title(.title3).weight(.semibold))
+            HStack(spacing: 8) {
+                ForEach(AddRecipeMethod.allCases) { item in
+                    methodChip(item)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func methodChip(_ item: AddRecipeMethod) -> some View {
+        let selected = method == item
+        return Button {
+            guard method != item else { return }
+            method = item
+            resetForMethod(item)
+        } label: {
+            Text(item.title)
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(selected ? Color("AccentInk") : Color.primary)
+        .background(selected ? Color.accentColor : Brand.paper(scheme), in: Capsule())
+        .disabled(busy || phase == .importing)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     @ViewBuilder
-    private var inputSection: some View {
+    private var inputCard: some View {
         switch method {
         case .link:
-            Section {
-                TextField("https://", text: $linkText)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .textContentType(.URL)
-                    .disabled(busy)
-                Button("Read this link") {
-                    Task { await startLinkImport() }
-                }
-                .disabled(busy || linkText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            } header: {
+            VStack(alignment: .leading, spacing: 14) {
                 Text("Link")
-            } footer: {
-                Text("Paste a recipe or video link. Saveadish will read it, then you can review before saving.")
-            }
-        case .paste:
-            Section {
-                TextEditor(text: $pasteText)
-                    .frame(minHeight: 180)
-                    .disabled(busy)
-                Button("Read this text") {
-                    Task { await startPasteImport() }
+                    .font(Brand.title(.title3).weight(.semibold))
+                labeledField("Recipe or video link") {
+                    TextField("https://", text: $linkText)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .textContentType(.URL)
+                        .disabled(busy)
                 }
-                .disabled(busy || pasteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            } header: {
-                Text("Paste")
-            } footer: {
-                Text("Paste the recipe text. You can edit the title, ingredients, and steps before saving.")
+                Text("Paste a recipe or video link. Saveadish will read it, then you can review before saving.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button {
+                    Task { await startLinkImport() }
+                } label: {
+                    Label("Read this link", systemImage: "link")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(busy || linkText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            .padding(16)
+            .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        case .paste:
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Paste")
+                    .font(Brand.title(.title3).weight(.semibold))
+                labeledField("Recipe text") {
+                    TextEditor(text: $pasteText)
+                        .scrollContentBackground(.hidden)
+                        .frame(minHeight: 180)
+                        .disabled(busy)
+                }
+                Text("Paste the recipe text. You can edit the title, ingredients, and steps before saving.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button {
+                    Task { await startPasteImport() }
+                } label: {
+                    Label("Read this text", systemImage: "doc.on.clipboard")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(busy || pasteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            .padding(16)
+            .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         case .type:
             EmptyView()
         }
     }
 
-    private var importingSection: some View {
-        Section {
+    private var importingCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 ProgressView()
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Reading the recipe")
+                        .font(Brand.title(.headline).weight(.semibold))
                     Text(importStatus.isEmpty ? "Working on the import" : importStatus)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(.vertical, 4)
-        } footer: {
             Text("This can take a minute for a video. Stay on this screen.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private var reviewSection: some View {
-        Group {
-            Section("Title") {
-                TextField("Recipe title", text: $title)
-                    .disabled(busy)
-            }
-            Section {
-                TextEditor(text: $ingredientsText)
-                    .frame(minHeight: 160)
-                    .disabled(busy)
-            } header: {
-                Text("Ingredients")
-            } footer: {
-                Text("One ingredient per line.")
-            }
-            Section {
-                TextEditor(text: $stepsText)
-                    .frame(minHeight: 160)
-                    .disabled(busy)
-            } header: {
-                Text("Steps")
-            } footer: {
-                Text("One step per line.")
-            }
-            Section {
-                Button("Save recipe") {
-                    Task { await saveRecipe() }
+    private var reviewCards: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Title")
+                    .font(Brand.title(.title3).weight(.semibold))
+                labeledField("Recipe title") {
+                    TextField("Recipe title", text: $title)
+                        .disabled(busy)
                 }
+            }
+            .padding(16)
+            .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Ingredients")
+                    .font(Brand.title(.title3).weight(.semibold))
+                labeledField("One ingredient per line") {
+                    TextEditor(text: $ingredientsText)
+                        .scrollContentBackground(.hidden)
+                        .frame(minHeight: 160)
+                        .disabled(busy)
+                }
+            }
+            .padding(16)
+            .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Steps")
+                    .font(Brand.title(.title3).weight(.semibold))
+                labeledField("One step per line") {
+                    TextEditor(text: $stepsText)
+                        .scrollContentBackground(.hidden)
+                        .frame(minHeight: 160)
+                        .disabled(busy)
+                }
+            }
+            .padding(16)
+            .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+            VStack(spacing: 10) {
+                Button {
+                    Task { await saveRecipe() }
+                } label: {
+                    Label("Save recipe", systemImage: "checkmark")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
                 .disabled(busy || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Button("Start over", role: .cancel) {
+
+                Button("Start over") {
                     resetForMethod(method)
                 }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
                 .disabled(busy)
             }
         }
     }
 
-    private var savedSection: some View {
-        Section {
+    private var savedCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Saved recipe", systemImage: "checkmark.circle.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
             Text(savedTitle)
-                .font(.title2)
-            Button("Add another recipe") {
+                .font(Brand.title(.title).weight(.semibold))
+            Button {
                 method = .link
                 resetForMethod(.link)
+            } label: {
+                Label("Add another recipe", systemImage: "plus")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
             }
-        } header: {
-            Text("Saved recipe")
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func labeledField<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            content()
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 
