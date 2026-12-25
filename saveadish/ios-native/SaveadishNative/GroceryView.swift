@@ -87,14 +87,16 @@ struct GroceryView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                addCard
-                toolsRow
-                statusRows
-                listRows
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    addCard
+                    toolsRow
+                    statusRows
+                    listRows
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
             .bookBackground()
             .navigationTitle("List")
             .navigationBarTitleDisplayMode(.large)
@@ -227,9 +229,6 @@ struct GroceryView: View {
         }
         .padding(16)
         .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
         .animation(.easeOut(duration: 0.2), value: showingScanner)
     }
 
@@ -326,9 +325,6 @@ struct GroceryView: View {
                 .disabled(busy)
             }
         }
-        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
     }
 
     @ViewBuilder
@@ -337,9 +333,6 @@ struct GroceryView: View {
             Text(note)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 8, trailing: 20))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
         }
         if !errorMessage.isEmpty, !items.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
@@ -349,9 +342,6 @@ struct GroceryView: View {
                     Task { await load(quiet: false) }
                 }
             }
-            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 8, trailing: 20))
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
         }
     }
 
@@ -361,8 +351,6 @@ struct GroceryView: View {
             ProgressView("Loading the list…")
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 32)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
         } else if items.isEmpty && errorMessage.isEmpty {
             ContentUnavailableView(
                 "The list is empty",
@@ -370,8 +358,6 @@ struct GroceryView: View {
                 description: Text("Add an item, or copy this week's meals if you want those ingredients.")
             )
             .frame(maxWidth: .infinity)
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
         } else if items.isEmpty {
             ContentUnavailableView(
                 "Could not load the list",
@@ -379,33 +365,20 @@ struct GroceryView: View {
                 description: Text(errorMessage)
             )
             .frame(maxWidth: .infinity)
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
             Button("Try again") {
                 Task { await load(quiet: false) }
             }
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
         } else {
             Text(openCount == 1 ? "1 item left" : "\(openCount) items left")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.accentColor)
-                .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 2, trailing: 20))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
 
-            Text("Drag an item onto a store to move it.")
+            Text("Press and drag the grip, then drop the item on another store.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 4, trailing: 20))
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
 
             ForEach(storeGroups, id: \.name) { group in
                 storeHeader(group.name)
-                    .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 6, trailing: 16))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
 
                 if group.items.isEmpty {
                     Text("Drop items here")
@@ -423,37 +396,27 @@ struct GroceryView: View {
                         } isTargeted: { targeted in
                             dropTargetStore = targeted ? group.name : (dropTargetStore == group.name ? nil : dropTargetStore)
                         }
-                        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
                 }
 
                 ForEach(group.items) { item in
                     groceryRow(item)
-                        .draggable(String(item.id)) {
-                            groceryRow(item)
-                                .frame(width: 280)
-                        }
                         .dropDestination(for: String.self) { payloads, _ in
                             handleDrop(payloads, onto: group.name)
                         } isTargeted: { targeted in
                             dropTargetStore = targeted ? group.name : (dropTargetStore == group.name ? nil : dropTargetStore)
                         }
-                        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
+                        .contextMenu {
+                            Button("Edit") { editingItem = item }
+                            ForEach(storeGroups.map(\.name), id: \.self) { storeName in
+                                if storeName != storeLabel(for: item) {
+                                    Button("Move to \(storeName)") {
+                                        Task { await moveItem(id: item.id, toStoreLabel: storeName) }
+                                    }
+                                }
+                            }
+                            Button("Delete", role: .destructive) {
                                 Task { await deleteItem(item) }
-                            } label: {
-                                Label("Delete", systemImage: "trash")
                             }
-                            Button {
-                                editingItem = item
-                            } label: {
-                                Label("Edit", systemImage: "pencil")
-                            }
-                            .tint(Color.accentColor)
                         }
                 }
             }
@@ -487,9 +450,17 @@ struct GroceryView: View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: "line.3.horizontal")
                 .font(.body.weight(.semibold))
-                .foregroundStyle(.tertiary)
-                .frame(width: 28, height: 44)
-                .accessibilityHidden(true)
+                .foregroundStyle(.secondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+                .draggable(String(item.id)) {
+                    Text(amountLine(item))
+                        .font(.body.weight(.semibold))
+                        .padding(12)
+                        .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .accessibilityLabel("Drag \(item.text)")
+                .accessibilityHint("Drag to another store")
 
             Button {
                 Task { await toggleChecked(item) }
