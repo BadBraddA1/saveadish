@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct GroceryView: View {
@@ -14,6 +15,9 @@ struct GroceryView: View {
     @State private var errorMessage = ""
     @State private var note = ""
     @State private var editingItem: GroceryItem?
+    @State private var showingScanner = false
+    @State private var lookingUpBarcode = false
+    @State private var scannedProduct: ScannedGroceryProduct?
     @FocusState private var focusedField: AddField?
 
     private enum AddField {
@@ -99,6 +103,24 @@ struct GroceryView: View {
                     await saveEdit(id: item.id, text: text, quantity: amount, store: shop)
                 }
             }
+            .fullScreenCover(isPresented: $showingScanner) {
+                BarcodeScannerView(
+                    onCode: { code in
+                        showingScanner = false
+                        Task { await lookUpBarcode(code) }
+                    },
+                    onCancel: { showingScanner = false }
+                )
+            }
+            .sheet(item: $scannedProduct) { product in
+                ScannedGroceryConfirmSheet(
+                    product: product,
+                    knownStores: knownStores,
+                    store: store
+                ) { text, amount, shop in
+                    await addScannedItem(text: text, quantity: amount, store: shop)
+                }
+            }
         }
     }
 
@@ -143,16 +165,37 @@ struct GroceryView: View {
                     }
                 }
             }
-            Button {
-                Task { await addItem() }
-            } label: {
-                Label("Add to list", systemImage: "plus")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
+            HStack(spacing: 10) {
+                Button {
+                    Task { await openScanner() }
+                } label: {
+                    Label("Scan", systemImage: "barcode.viewfinder")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .disabled(busy || lookingUpBarcode)
+
+                Button {
+                    Task { await addItem() }
+                } label: {
+                    Label("Add to list", systemImage: "plus")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(busy || lookingUpBarcode || itemText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(busy || itemText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            if lookingUpBarcode {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Looking up that barcode…")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
         .padding(16)
         .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -368,6 +411,66 @@ struct GroceryView: View {
             }
         }
         loading = false
+    }
+
+    private func openScanner() async {
+        errorMessage = ""
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            showingScanner = true
+        case .notDetermined:
+            let granted = await AVCaptureDevice.requestAccess(for: .video)
+            if granted {
+                showingScanner = true
+            } else {
+                errorMessage = "Camera access is needed to scan a barcode."
+            }
+        default:
+            errorMessage = "Camera access is off for Saveadish. Turn it on in Settings to scan a barcode."
+        }
+    }
+
+    private func lookUpBarcode(_ code: String) async {
+        lookingUpBarcode = true
+        errorMessage = ""
+        note = ""
+        defer { lookingUpBarcode = false }
+        do {
+            scannedProduct = try await BarcodeLookup.lookup(code)
+        } catch {
+            scannedProduct = ScannedGroceryProduct(
+                barcode: BarcodeLookup.normalized(code),
+                name: "",
+                packageSize: "",
+                found: false
+            )
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func addScannedItem(text: String, quantity: String, store: String) async -> Bool {
+        let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let amount = quantity.trimmingCharacters(in: .whitespacesAndNewlines)
+        let shop = store.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            errorMessage = "Type the item name."
+            return false
+        }
+        busy = true
+        errorMessage = ""
+        note = ""
+        defer { busy = false }
+        do {
+            let response = try await session.api.addGrocery(text: name, quantity: amount, store: shop)
+            items = response.items
+            self.store = shop
+            lastGroceryStore = shop
+            note = "Added \(name) from the barcode."
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
     }
 
     private func addItem() async {

@@ -25,7 +25,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Saveadish uses the camera to photograph a recipe.</string>
+	<string>Saveadish uses the camera to photograph a recipe and to scan grocery barcodes.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Saveadish uses your photos so you can import a recipe picture.</string>
 	<key>NSSupportsLiveActivities</key>
