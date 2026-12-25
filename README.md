@@ -20,6 +20,16 @@ This repository keeps the Saveadish code in one place so it can be read, built, 
 
 Family recipes, photos, passwords, and API keys are not stored in this repository.
 
+## For people running their own server
+
+| Document | What it explains |
+| --- | --- |
+| [docs/SELF-HOST.md](docs/SELF-HOST.md) | Run a server, keep data, and the planned install path |
+| [docs/UPDATES.md](docs/UPDATES.md) | Planned nightly updates from GitHub `main` |
+| [docs/DATABASE.md](docs/DATABASE.md) | SQLite tables and the data folder |
+| [docs/IMPORTERS.md](docs/IMPORTERS.md) | Link, paste, photo, and video imports |
+| [saveadish/API.md](saveadish/API.md) | HTTP API used by the website and phone apps |
+
 ## Current app
 
 The live family book is a Rust server and a Dioxus website. A family unit can keep its own recipes, share a recipe with chosen family units or with everyone on the server, plan one to four meals a day, and sort recipes into categories such as Meals, Appetizers, Sides, and Desserts. Desserts and other non-meal categories stay out of automatic meal planning unless that category is marked for meal planning. Each family unit also has one shared grocery list. People can type how many, the item, and the store, check items off, and optionally copy this week's planned meals onto the list.
