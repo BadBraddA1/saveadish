@@ -10,6 +10,7 @@ struct RecipesView: View {
     @State private var selectedCategoryID: Int?
     @State private var isLoading = true
     @State private var errorMessage = ""
+    @Environment(\.colorScheme) private var scheme
 
     private var visibleRecipes: [Recipe] {
         guard let selectedCategoryID else { return recipes }
@@ -30,7 +31,7 @@ struct RecipesView: View {
                 }
                 recipeContent
             }
-            .background(Color(.systemGroupedBackground))
+            .bookBackground()
             .navigationTitle("Recipes")
             .navigationBarTitleDisplayMode(.large)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Title, ingredient, or note")
@@ -66,12 +67,18 @@ struct RecipesView: View {
     }
 
     private var recipeList: some View {
-        List(visibleRecipes) { recipe in
-            NavigationLink(value: recipe.id) {
-                RecipeRow(recipe: recipe)
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                ForEach(visibleRecipes) { recipe in
+                    NavigationLink(value: recipe.id) {
+                        RecipeRow(recipe: recipe)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
-        .listStyle(.insetGrouped)
         .refreshable { await load() }
         .overlay(alignment: .top) {
             if !errorMessage.isEmpty {
@@ -118,7 +125,7 @@ struct RecipesView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
-        .background(.bar)
+        .background(Brand.paper(scheme).opacity(0.96))
     }
 
     private var sortedCategories: [Category] {
@@ -174,26 +181,34 @@ struct RecipesView: View {
 
 private struct RecipeRow: View {
     let recipe: Recipe
-    @ScaledMetric(relativeTo: .body) private var thumbSize = 56
+    @Environment(\.colorScheme) private var scheme
+    @ScaledMetric(relativeTo: .body) private var thumbSize = 72
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: 14) {
             RecipeRemoteImage(photoPath: recipe.photoUrl)
                 .frame(width: thumbSize, height: thumbSize)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            VStack(alignment: .leading, spacing: 4) {
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            VStack(alignment: .leading, spacing: 5) {
                 Text(recipe.title)
-                    .font(.headline)
+                    .font(Brand.title(.headline).weight(.semibold))
                     .foregroundStyle(.primary)
+                    .multilineTextAlignment(.leading)
                 if !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
+                        .multilineTextAlignment(.leading)
                 }
             }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
         }
-        .padding(.vertical, 4)
+        .padding(12)
+        .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 

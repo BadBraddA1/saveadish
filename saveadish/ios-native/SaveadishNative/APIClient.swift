@@ -110,6 +110,11 @@ final class APIClient {
         return wrap.recipe
     }
 
+    func updateRecipe(id: Int, draft: [String: Any]) async throws -> Recipe {
+        let wrap: RecipeWrap = try await sendJSON("PUT", "/api/recipes/\(id)", body: draft)
+        return wrap.recipe
+    }
+
     private struct OkResponse: Codable {
         var ok: Bool?
     }

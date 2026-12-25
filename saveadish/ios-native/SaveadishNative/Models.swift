@@ -88,6 +88,8 @@ struct Recipe: Codable, Hashable, Identifiable {
     var sourceUrl: String
     var sourceName: String
     var photoUrl: String
+    var photoName: String?
+    var rawImport: String?
     var ingredients: [Ingredient]
     var steps: [RecipeStep]
     var categories: [Category]
@@ -102,6 +104,8 @@ struct Recipe: Codable, Hashable, Identifiable {
         case sourceUrl = "source_url"
         case sourceName = "source_name"
         case photoUrl = "photo_url"
+        case photoName = "photo_name"
+        case rawImport = "raw_import"
         case lastCooked = "last_cooked"
         case canEdit = "can_edit"
     }

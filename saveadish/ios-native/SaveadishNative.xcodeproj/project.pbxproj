@@ -10,6 +10,7 @@
 		13F2376D703A77EE5E066859 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43B2307184133750CB8BC52F /* SettingsView.swift */; };
 		1890E529277781AC3D44D297 /* AddRecipeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 239AB3C98973DCA10815D52E /* AddRecipeView.swift */; };
 		1BB3E72A768C4D85ADE411BA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CA7D640527A9533E6E635D5C /* Assets.xcassets */; };
+		200E1F423D46229F88CC3158 /* RecipeEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13E98B6CF0AEFC57D42B9EBF /* RecipeEditView.swift */; };
 		318DF11A4CBFDCE504579775 /* SaveadishNativeWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = B01E8347FD8E0F93192F4FD3 /* SaveadishNativeWidgets.swift */; };
 		530D3A34472D1CB7C23742E4 /* RecipeDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1FE1E8D3F259B34BA1EA6FA /* RecipeDetailView.swift */; };
 		594926FFBC29927AACDACA0B /* Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = A733D0BCF0F7183D113FB287 /* Brand.swift */; };
@@ -19,6 +20,7 @@
 		82B386B954D0C0C07625E881 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = EC181535510B7C1FC526A040 /* PrivacyInfo.xcprivacy */; };
 		871924F574DA61B20AFF9651 /* CookTimerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EED38829812F668DA028725 /* CookTimerController.swift */; };
 		B205854186F3D2EA917D486A /* CookTimerAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B580DD1C182A82A2C45C67 /* CookTimerAttributes.swift */; };
+		BA34CA9ED3702EC8990AE660 /* AtkinsonHyperlegibleNext-Variable.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BB5BF5706CC66FA9CADA93A7 /* AtkinsonHyperlegibleNext-Variable.ttf */; };
 		D1D6572DFA38ADC838D47A49 /* CookView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F361D4AC1F6484C19BCC8E5 /* CookView.swift */; };
 		D870366B2126763108387895 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9FEB4CA8989C8C82B00A0B6 /* Models.swift */; };
 		D888640F1EDFFC224AB9FC8B /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4B3D9A2F24D553A537D3C0 /* SessionStore.swift */; };
@@ -55,6 +57,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		13E98B6CF0AEFC57D42B9EBF /* RecipeEditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeEditView.swift; sourceTree = "<group>"; };
 		239AB3C98973DCA10815D52E /* AddRecipeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddRecipeView.swift; sourceTree = "<group>"; };
 		328A5F8FF21D9B06E17EA7F4 /* SaveadishNativeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveadishNativeApp.swift; sourceTree = "<group>"; };
 		407EA85739564A8D98AC61DE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -68,6 +71,7 @@
 		A2B580DD1C182A82A2C45C67 /* CookTimerAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CookTimerAttributes.swift; sourceTree = "<group>"; };
 		A733D0BCF0F7183D113FB287 /* Brand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Brand.swift; sourceTree = "<group>"; };
 		B01E8347FD8E0F93192F4FD3 /* SaveadishNativeWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveadishNativeWidgets.swift; sourceTree = "<group>"; };
+		BB5BF5706CC66FA9CADA93A7 /* AtkinsonHyperlegibleNext-Variable.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "AtkinsonHyperlegibleNext-Variable.ttf"; sourceTree = "<group>"; };
 		CA7D640527A9533E6E635D5C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		CF4B3D9A2F24D553A537D3C0 /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
 		D1FE1E8D3F259B34BA1EA6FA /* RecipeDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeDetailView.swift; sourceTree = "<group>"; };
@@ -105,11 +109,13 @@
 				8E573FE9B5A1F90EF72A8496 /* PlanView.swift */,
 				EC181535510B7C1FC526A040 /* PrivacyInfo.xcprivacy */,
 				D1FE1E8D3F259B34BA1EA6FA /* RecipeDetailView.swift */,
+				13E98B6CF0AEFC57D42B9EBF /* RecipeEditView.swift */,
 				E81E16E6AA277EF8C4DE1068 /* RecipesView.swift */,
 				328A5F8FF21D9B06E17EA7F4 /* SaveadishNativeApp.swift */,
 				CF4B3D9A2F24D553A537D3C0 /* SessionStore.swift */,
 				43B2307184133750CB8BC52F /* SettingsView.swift */,
 				D999A550AD81A6E017853808 /* SignInView.swift */,
+				9AC28B6CCB631163BA20FE12 /* Fonts */,
 			);
 			path = SaveadishNative;
 			sourceTree = "<group>";
@@ -121,6 +127,14 @@
 				B01E8347FD8E0F93192F4FD3 /* SaveadishNativeWidgets.swift */,
 			);
 			path = SaveadishNativeWidgets;
+			sourceTree = "<group>";
+		};
+		9AC28B6CCB631163BA20FE12 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				BB5BF5706CC66FA9CADA93A7 /* AtkinsonHyperlegibleNext-Variable.ttf */,
+			);
+			path = Fonts;
 			sourceTree = "<group>";
 		};
 		C712B2B920184013D5C5EBA2 /* Products */ = {
@@ -217,6 +231,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1BB3E72A768C4D85ADE411BA /* Assets.xcassets in Resources */,
+				BA34CA9ED3702EC8990AE660 /* AtkinsonHyperlegibleNext-Variable.ttf in Resources */,
 				82B386B954D0C0C07625E881 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -248,6 +263,7 @@
 				D870366B2126763108387895 /* Models.swift in Sources */,
 				67279090330A979DC276178E /* PlanView.swift in Sources */,
 				530D3A34472D1CB7C23742E4 /* RecipeDetailView.swift in Sources */,
+				200E1F423D46229F88CC3158 /* RecipeEditView.swift in Sources */,
 				E5340C447531366FB4EEBCAC /* RecipesView.swift in Sources */,
 				F66EF421DC86D60B7776FE49 /* SaveadishNativeApp.swift in Sources */,
 				D888640F1EDFFC224AB9FC8B /* SessionStore.swift in Sources */,
@@ -270,7 +286,7 @@
 		08F64A8F5A08CC1D55A9A4BD /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SaveadishNativeWidgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
@@ -286,7 +302,7 @@
 		0F662303733FD5240135BB64 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SaveadishNativeWidgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
@@ -430,7 +446,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SaveadishNative/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -451,7 +467,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SaveadishNative/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

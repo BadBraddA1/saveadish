@@ -10,6 +10,8 @@ struct RecipeDetailView: View {
     @State private var cookError = ""
     @State private var cookedMessage = ""
     @State private var isMarkingCooked = false
+    @State private var editing = false
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Group {
@@ -30,12 +32,27 @@ struct RecipeDetailView: View {
                 }
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .bookBackground()
         .navigationTitle(recipe?.title ?? "Recipe")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if recipe?.canEdit != false, recipe != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Edit") { editing = true }
+                }
+            }
+        }
         .safeAreaInset(edge: .bottom) {
             if let recipe {
                 actionBar(recipe)
+            }
+        }
+        .sheet(isPresented: $editing) {
+            if let recipe {
+                RecipeEditView(recipe: recipe) { saved in
+                    self.recipe = saved
+                }
+                .environmentObject(session)
             }
         }
         .refreshable { await load() }
@@ -88,81 +105,90 @@ struct RecipeDetailView: View {
     }
 
     private func recipeContent(_ recipe: Recipe) -> some View {
-        List {
-            if !recipe.photoUrl.isEmpty {
-                Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                if !recipe.photoUrl.isEmpty {
                     RecipeRemoteImage(photoPath: recipe.photoUrl)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 220)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
+                        .frame(height: 240)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
-            }
 
-            if !errorMessage.isEmpty {
-                Section {
+                if !errorMessage.isEmpty {
                     Text(errorMessage)
                         .foregroundStyle(.red)
                 }
-            }
 
-            Section {
-                Text(recipe.title)
-                    .font(.title.weight(.semibold))
-                    .foregroundStyle(.primary)
-                metaRow(recipe)
-                if !recipe.categories.isEmpty {
-                    Text(recipe.categories.map(\.name).joined(separator: ", "))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(recipe.title)
+                        .font(Brand.title(.largeTitle).weight(.semibold))
+                        .foregroundStyle(.primary)
+                    if !recipe.categories.isEmpty {
+                        Text(recipe.categories.map(\.name).joined(separator: " · "))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    metaRow(recipe)
+                    if !cookedMessage.isEmpty {
+                        Label(cookedMessage, systemImage: "checkmark.circle.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    } else if !recipe.lastCooked.isEmpty {
+                        Label("Last cooked \(recipe.lastCooked)", systemImage: "checkmark.circle")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                if !cookedMessage.isEmpty {
-                    Label(cookedMessage, systemImage: "checkmark.circle.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                } else if !recipe.lastCooked.isEmpty {
-                    Label("Last cooked \(recipe.lastCooked)", systemImage: "checkmark.circle")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
 
-            Section("Ingredients") {
-                if recipe.ingredients.isEmpty {
-                    Text("No ingredients listed.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, ingredient in
-                        ingredientRow(ingredient)
+                recipeBlock(title: "Ingredients") {
+                    if recipe.ingredients.isEmpty {
+                        Text("No ingredients listed.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, ingredient in
+                            ingredientRow(ingredient)
+                        }
+                    }
+                }
+
+                recipeBlock(title: "Steps") {
+                    if recipe.steps.isEmpty {
+                        Text("No steps listed.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(Array(recipe.steps.enumerated()), id: \.offset) { index, step in
+                            stepRow(index: index, step: step)
+                        }
+                    }
+                }
+
+                if !recipe.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    recipeBlock(title: "Notes") {
+                        Text(recipe.notes)
+                    }
+                }
+
+                if hasSource(recipe) {
+                    recipeBlock(title: "Source") {
+                        sourceRow(recipe)
                     }
                 }
             }
-
-            Section("Steps") {
-                if recipe.steps.isEmpty {
-                    Text("No steps listed.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(recipe.steps.enumerated()), id: \.offset) { index, step in
-                        stepRow(index: index, step: step)
-                    }
-                }
-            }
-
-            if !recipe.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Section("Notes") {
-                    Text(recipe.notes)
-                }
-            }
-
-            if hasSource(recipe) {
-                Section("Source") {
-                    sourceRow(recipe)
-                }
-            }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 24)
         }
-        .listStyle(.insetGrouped)
+    }
+
+    private func recipeBlock<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .font(Brand.title(.title3).weight(.semibold))
+            content()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     @ViewBuilder

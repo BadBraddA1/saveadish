@@ -11,6 +11,7 @@ struct SaveadishNativeApp: App {
                 .environmentObject(session)
                 .environmentObject(cookTimer)
                 .tint(Color("AccentColor"))
+                .bookBackground()
                 .task {
                     cookTimer.restoreIfNeeded()
                     await session.restore()
