@@ -26,6 +26,7 @@
 		D4B5EDB01E738433793020A6 /* CookTimerChime.caf in Resources */ = {isa = PBXBuildFile; fileRef = 5062976CE62E89140CA0BBE1 /* CookTimerChime.caf */; };
 		D870366B2126763108387895 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9FEB4CA8989C8C82B00A0B6 /* Models.swift */; };
 		D888640F1EDFFC224AB9FC8B /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4B3D9A2F24D553A537D3C0 /* SessionStore.swift */; };
+		E5319B3541C374F2F3B58328 /* IngredientChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 601A827C22F9608581AB8312 /* IngredientChecks.swift */; };
 		E5340C447531366FB4EEBCAC /* RecipesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E81E16E6AA277EF8C4DE1068 /* RecipesView.swift */; };
 		E5B2FF7341D94C3AACC67511 /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D999A550AD81A6E017853808 /* SignInView.swift */; };
 		E9C87C4752E030A543012DAC /* Brand.swift in Sources */ = {isa = PBXBuildFile; fileRef = A733D0BCF0F7183D113FB287 /* Brand.swift */; };
@@ -66,6 +67,7 @@
 		43B2307184133750CB8BC52F /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		5062976CE62E89140CA0BBE1 /* CookTimerChime.caf */ = {isa = PBXFileReference; path = CookTimerChime.caf; sourceTree = "<group>"; };
 		5EED38829812F668DA028725 /* CookTimerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CookTimerController.swift; sourceTree = "<group>"; };
+		601A827C22F9608581AB8312 /* IngredientChecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IngredientChecks.swift; sourceTree = "<group>"; };
 		6F482C311D3B91291274941B /* SaveadishNative.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SaveadishNative.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7F361D4AC1F6484C19BCC8E5 /* CookView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CookView.swift; sourceTree = "<group>"; };
 		88D0FE0E8776907C6DBB1B5D /* SaveadishNativeWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SaveadishNativeWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -109,6 +111,7 @@
 				7F361D4AC1F6484C19BCC8E5 /* CookView.swift */,
 				F44FCB3680239B5FCFAA78A8 /* GroceryView.swift */,
 				9B682F47B3FE17968A97B38C /* Info.plist */,
+				601A827C22F9608581AB8312 /* IngredientChecks.swift */,
 				F9FEB4CA8989C8C82B00A0B6 /* Models.swift */,
 				8E573FE9B5A1F90EF72A8496 /* PlanView.swift */,
 				EC181535510B7C1FC526A040 /* PrivacyInfo.xcprivacy */,
@@ -276,6 +279,7 @@
 				871924F574DA61B20AFF9651 /* CookTimerController.swift in Sources */,
 				D1D6572DFA38ADC838D47A49 /* CookView.swift in Sources */,
 				72030AC843243123F16661E9 /* GroceryView.swift in Sources */,
+				E5319B3541C374F2F3B58328 /* IngredientChecks.swift in Sources */,
 				D870366B2126763108387895 /* Models.swift in Sources */,
 				67279090330A979DC276178E /* PlanView.swift in Sources */,
 				530D3A34472D1CB7C23742E4 /* RecipeDetailView.swift in Sources */,
@@ -302,7 +306,7 @@
 		08F64A8F5A08CC1D55A9A4BD /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SaveadishNativeWidgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
@@ -318,7 +322,7 @@
 		0F662303733FD5240135BB64 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SaveadishNativeWidgets/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
@@ -462,7 +466,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SaveadishNative/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -483,7 +487,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SaveadishNative/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

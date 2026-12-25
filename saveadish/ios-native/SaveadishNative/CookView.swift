@@ -14,6 +14,7 @@ struct CookView: View {
     @State private var isMarkingCooked = false
     @State private var cookedMessage = ""
     @State private var cookError = ""
+    @State private var checkedIngredients: Set<String> = []
 
     private var steps: [RecipeStep] { recipe.steps }
 
@@ -65,6 +66,10 @@ struct CookView: View {
             cookTimer.prepareAlerts()
             cookTimer.restoreIfNeeded()
             cookTimer.refreshFromClock()
+            checkedIngredients = IngredientChecks.pruned(
+                IngredientChecks.load(recipeID: recipe.id),
+                ingredients: recipe.ingredients
+            )
         }
         .onDisappear {
             isVisible = false
@@ -312,19 +317,27 @@ struct CookView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     } else {
-                        ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, ingredient in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(ingredient.line)
-                                    .font(.body)
-                                if ingredient.optional {
-                                    Text("optional")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.secondary)
+                        HStack {
+                            Text(ingredientProgressText)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if !checkedIngredients.isEmpty {
+                                Button("Uncheck all") {
+                                    checkedIngredients = []
+                                    IngredientChecks.clear(recipeID: recipe.id)
                                 }
+                                .font(.subheadline.weight(.semibold))
                             }
-                            .padding(14)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { index, ingredient in
+                            IngredientCheckRow(
+                                ingredient: ingredient,
+                                checked: checkedIngredients.contains(IngredientChecks.itemKey(index: index, ingredient: ingredient)),
+                                showsCard: true
+                            ) {
+                                toggleIngredient(index: index, ingredient: ingredient)
+                            }
                         }
                     }
                 }
@@ -340,6 +353,26 @@ struct CookView: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private var ingredientProgressText: String {
+        let gathered = recipe.ingredients.enumerated().filter { index, ingredient in
+            checkedIngredients.contains(IngredientChecks.itemKey(index: index, ingredient: ingredient))
+        }.count
+        if gathered == 0 {
+            return "Tap an ingredient when you have it."
+        }
+        return "\(gathered) of \(recipe.ingredients.count) gathered"
+    }
+
+    private func toggleIngredient(index: Int, ingredient: Ingredient) {
+        let key = IngredientChecks.itemKey(index: index, ingredient: ingredient)
+        if checkedIngredients.contains(key) {
+            checkedIngredients.remove(key)
+        } else {
+            checkedIngredients.insert(key)
+        }
+        IngredientChecks.save(recipeID: recipe.id, keys: checkedIngredients)
     }
 
     private func goToStep(_ next: Int) {
@@ -371,6 +404,8 @@ struct CookView: View {
         defer { isMarkingCooked = false }
         do {
             try await session.api.markCooked(id: recipe.id)
+            checkedIngredients = []
+            IngredientChecks.clear(recipeID: recipe.id)
             cookedMessage = "Marked as cooked today."
             cookError = ""
         } catch {

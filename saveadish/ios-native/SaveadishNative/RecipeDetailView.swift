@@ -11,6 +11,7 @@ struct RecipeDetailView: View {
     @State private var cookedMessage = ""
     @State private var isMarkingCooked = false
     @State private var editing = false
+    @State private var checkedIngredients: Set<String> = []
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -51,12 +52,15 @@ struct RecipeDetailView: View {
             if let recipe {
                 RecipeEditView(recipe: recipe) { saved in
                     self.recipe = saved
+                    checkedIngredients = IngredientChecks.pruned(checkedIngredients, ingredients: saved.ingredients)
+                    IngredientChecks.save(recipeID: recipeID, keys: checkedIngredients)
                 }
                 .environmentObject(session)
             }
         }
         .refreshable { await load() }
         .task(id: recipeID) { await load() }
+        .onAppear { loadIngredientChecks() }
         .alert("Could not mark as cooked", isPresented: cookErrorPresented) {
             Button("OK", role: .cancel) { cookError = "" }
         } message: {
@@ -145,8 +149,21 @@ struct RecipeDetailView: View {
                         Text("No ingredients listed.")
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, ingredient in
-                            ingredientRow(ingredient)
+                        ingredientProgress(recipe)
+                        ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { index, ingredient in
+                            IngredientCheckRow(
+                                ingredient: ingredient,
+                                checked: checkedIngredients.contains(IngredientChecks.itemKey(index: index, ingredient: ingredient))
+                            ) {
+                                toggleIngredient(index: index, ingredient: ingredient)
+                            }
+                        }
+                        if !checkedIngredients.isEmpty {
+                            Button("Uncheck all") {
+                                checkedIngredients = []
+                                IngredientChecks.clear(recipeID: recipeID)
+                            }
+                            .font(.subheadline.weight(.semibold))
                         }
                     }
                 }
@@ -230,16 +247,32 @@ struct RecipeDetailView: View {
         return items
     }
 
-    private func ingredientRow(_ ingredient: Ingredient) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(ingredient.line)
-            if ingredient.optional {
-                Text("optional")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+    private func ingredientProgress(_ recipe: Recipe) -> some View {
+        let gathered = recipe.ingredients.enumerated().filter { index, ingredient in
+            checkedIngredients.contains(IngredientChecks.itemKey(index: index, ingredient: ingredient))
+        }.count
+        return Text(gathered == 0
+                    ? "Tap an ingredient when you have it."
+                    : "\(gathered) of \(recipe.ingredients.count) gathered")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+    }
+
+    private func toggleIngredient(index: Int, ingredient: Ingredient) {
+        let key = IngredientChecks.itemKey(index: index, ingredient: ingredient)
+        if checkedIngredients.contains(key) {
+            checkedIngredients.remove(key)
+        } else {
+            checkedIngredients.insert(key)
         }
-        .accessibilityElement(children: .combine)
+        IngredientChecks.save(recipeID: recipeID, keys: checkedIngredients)
+    }
+
+    private func loadIngredientChecks() {
+        checkedIngredients = IngredientChecks.load(recipeID: recipeID)
+        if let recipe {
+            checkedIngredients = IngredientChecks.pruned(checkedIngredients, ingredients: recipe.ingredients)
+        }
     }
 
     private func stepRow(index: Int, step: RecipeStep) -> some View {
@@ -288,6 +321,7 @@ struct RecipeDetailView: View {
         }
         do {
             recipe = try await session.api.recipe(id: recipeID)
+            loadIngredientChecks()
             errorMessage = ""
         } catch is CancellationError {
             return
@@ -304,6 +338,8 @@ struct RecipeDetailView: View {
         do {
             try await session.api.markCooked(id: recipeID)
             recipe = try await session.api.recipe(id: recipeID)
+            checkedIngredients = []
+            IngredientChecks.clear(recipeID: recipeID)
             cookedMessage = "Marked as cooked today."
             cookError = ""
         } catch {
