@@ -104,10 +104,27 @@ struct PlanView: View {
     }
 
     private func weekIntro(_ plan: MealPlan) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(weekRange(plan))
-                .font(Brand.title(.title3).weight(.semibold))
-            Text("Choose a recipe for each day.")
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                Text(weekRange(plan))
+                    .font(Brand.title(.title3).weight(.semibold))
+                Spacer(minLength: 8)
+                Button {
+                    Task { await fillEmptyDays() }
+                } label: {
+                    Text("Auto")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color("AccentInk"))
+                .background(Color.accentColor, in: Capsule())
+                .disabled(busy || loading)
+                .accessibilityLabel("Fill empty days")
+                .accessibilityHint("Fills empty meals with recipes that have not been cooked lately.")
+            }
+            Text("Choose a recipe for each day, or fill the empty days.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
@@ -388,6 +405,28 @@ struct PlanView: View {
             busy = false
             return false
         }
+    }
+
+    private func fillEmptyDays() async {
+        guard let weekStart = plan?.weekStart, !weekStart.isEmpty else {
+            errorMessage = "This week is not loaded yet."
+            return
+        }
+        busy = true
+        errorMessage = ""
+        note = ""
+        do {
+            let filled = try await session.api.autoPlan(weekStart: weekStart)
+            plan = filled
+            if filled.filledDays?.isEmpty == false {
+                note = "Empty days are filled."
+            } else {
+                note = "Every day already has a meal, or there are no recipes left to add."
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        busy = false
     }
 
     private func addSuggestion(_ suggestion: PlanSuggestion) async {

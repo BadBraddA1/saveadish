@@ -92,6 +92,11 @@ final class APIClient {
         return wrap.plan
     }
 
+    func autoPlan(weekStart: String) async throws -> MealPlan {
+        let wrap: PlanWrap = try await sendJSON("POST", "/api/plan/auto", body: ["week_start": weekStart])
+        return wrap.plan
+    }
+
     func startImport(url: String?, text: String?) async throws -> ImportJob {
         var body: [String: String] = [:]
         if let url, !url.isEmpty { body["url"] = url }

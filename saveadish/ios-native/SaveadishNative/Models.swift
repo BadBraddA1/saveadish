@@ -166,11 +166,13 @@ struct MealPlan: Codable {
     var weekEnd: String
     var days: [PlanDay]
     var suggestions: [PlanSuggestion]
+    var filledDays: [Int]?
 
     enum CodingKeys: String, CodingKey {
         case days, suggestions
         case weekStart = "week_start"
         case weekEnd = "week_end"
+        case filledDays = "filled_days"
     }
 }
 
