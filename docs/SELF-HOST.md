@@ -4,14 +4,40 @@ Saveadish is a family recipe book that runs on a server you control. Recipes, ph
 
 ## What you need
 
-- A Linux server, x86_64 or arm64
+- A Linux server, x86_64 or arm64, with systemd
 - A published Saveadish `main` release on GitHub
 - Optional: `yt-dlp` and `ffmpeg` if you want video link imports
 - Optional: a recipe reader key if you want photo reading and draft cleanup
 
-## Run it today
+## Install from a published build
 
-The current way to run Saveadish is to build it from this repository.
+The install script downloads the current GitHub `main` build, checks its checksum, installs the server and website, and turns on nightly updates.
+
+```bash
+git clone https://github.com/BadBraddA1/saveadish.git saveadish-src
+cd saveadish-src/saveadish
+sudo ./scripts/install-server.sh
+```
+
+Then open the server and create the first admin account.
+
+Default locations:
+
+| Path | Use |
+| --- | --- |
+| `/opt/saveadish/bin/saveadish-server` | Server program |
+| `/opt/saveadish/web` | Website files |
+| `/opt/saveadish/data` | Database, photos, imports, and backups |
+| `/opt/saveadish/update-state` | Installed commit |
+| `/etc/saveadish/update.env` | Update settings |
+
+The server listens on port 8000 unless `PORT` is set.
+
+Nightly updates are on after that install. The server checks GitHub `main` around 3:00 AM Central.
+
+## Build from source
+
+Use this when you are changing the code.
 
 ```bash
 cd saveadish
@@ -19,18 +45,7 @@ cd saveadish
 DATA_DIR=./data cargo run -p saveadish-server
 ```
 
-You need Rust and Dioxus CLI 0.7.10. The server listens on port 8000 unless `PORT` is set. Open the server and create the first admin account.
-
-A published GitHub build and a one-command install script are the planned self-host path. They are not in the repository yet. Until that lands, build from source.
-
-The planned install locations are:
-
-| Path | Use |
-| --- | --- |
-| `/opt/saveadish/bin/saveadish-server` | Server program |
-| `/opt/saveadish/web` | Website files |
-| `/opt/saveadish/data` | Database, photos, imports, and backups |
-| `/etc/saveadish/update.env` | Update settings |
+You need Rust and Dioxus CLI 0.7.10 for that path.
 
 ## First visit
 
@@ -40,11 +55,27 @@ Set `public_url` to the address people will open, such as `https://recipes.examp
 
 ## Updates
 
-The planned update path is a nightly check of GitHub `main`. See [UPDATES.md](UPDATES.md). That updater is not installed on servers yet.
+See [UPDATES.md](UPDATES.md).
+
+To turn updates off:
+
+```bash
+sudoedit /etc/saveadish/update.env
+```
+
+Set `SAVEADISH_AUTO_UPDATE=0`.
+
+To keep the current build and skip nightly updates, set `SAVEADISH_PIN_COMMIT` to the installed commit.
+
+To check once by hand:
+
+```bash
+sudo /opt/saveadish/scripts/self-update.sh
+```
 
 ## Data and backups
 
-Back up `DATA_DIR`. The default is `./data`. That folder holds `recipes.sqlite`, photos, imports, and backups.
+Back up `/opt/saveadish/data`, or whatever `DATA_DIR` you set. That folder holds `recipes.sqlite`, photos, imports, and backups.
 
 The database layout is in [DATABASE.md](DATABASE.md). Import behavior is in [IMPORTERS.md](IMPORTERS.md). The HTTP API is in [`saveadish/API.md`](../saveadish/API.md).
 

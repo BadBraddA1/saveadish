@@ -1,0 +1,109 @@
+name: Main release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: main-release
+  cancel-in-progress: true
+
+jobs:
+  web:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: saveadish
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: saveadish
+      - name: Install website build tools
+        run: cargo install dioxus-cli --version 0.7.10 --locked
+      - name: Build the website
+        run: ./crates/saveadish-ui/scripts/build-web.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: saveadish/crates/saveadish-ui/dist
+          if-no-files-found: error
+
+  server:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            asset: linux-x86_64
+          - runner: ubuntu-24.04-arm
+            asset: linux-aarch64
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: saveadish
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: saveadish
+      - name: Build the server
+        run: cargo build --release -p saveadish-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-${{ matrix.asset }}
+          path: saveadish/target/release/saveadish-server
+          if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [web, server]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Pack release archives
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          commit="$(git rev-parse HEAD)"
+          printf '%s\n' "$commit" > dist/COMMIT
+          for asset in linux-x86_64 linux-aarch64; do
+            stage="dist/stage-$asset"
+            mkdir -p "$stage/web"
+            cp "artifacts/server-$asset/saveadish-server" "$stage/saveadish-server"
+            chmod +x "$stage/saveadish-server"
+            cp -a artifacts/web-dist/. "$stage/web/"
+            test -f "$stage/web/index.html"
+            grep -q 'saveadish-ui' "$stage/web/index.html"
+            tar -C "$stage" -czf "dist/saveadish-$asset.tar.gz" saveadish-server web
+          done
+          (
+            cd dist
+            sha256sum saveadish-linux-x86_64.tar.gz saveadish-linux-aarch64.tar.gz COMMIT > SHA256SUMS
+          )
+      - name: Publish the rolling main release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          commit="$(cat dist/COMMIT)"
+          notes="Saveadish main build ${commit}. Servers download this release. Family data is not included."
+          if gh release view main >/dev/null 2>&1; then
+            gh release edit main --title "Saveadish main" --notes "$notes" --target "$commit"
+            gh release upload main dist/saveadish-linux-x86_64.tar.gz dist/saveadish-linux-aarch64.tar.gz dist/SHA256SUMS dist/COMMIT --clobber
+          else
+            gh release create main dist/saveadish-linux-x86_64.tar.gz dist/saveadish-linux-aarch64.tar.gz dist/SHA256SUMS dist/COMMIT --title "Saveadish main" --notes "$notes" --target "$commit"
+          fi

@@ -15,6 +15,8 @@ The server creates and migrates this file on startup. Family recipes, photos, pa
 
 Copy the whole `DATA_DIR` to back up a server.
 
+The nightly updater keeps its installed commit beside the app, not in `DATA_DIR`. A new self-host install uses `/opt/saveadish/update-state`.
+
 ## Tables
 
 ### users

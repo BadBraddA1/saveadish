@@ -1,6 +1,9 @@
-#!/bin/zsh
+#!/usr/bin/env bash
 set -euo pipefail
-source "$HOME/.cargo/env"
+if [[ -f "$HOME/.cargo/env" ]]; then
+  # shellcheck disable=SC1091
+  source "$HOME/.cargo/env"
+fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DX="${DIOXUS_CLI:-}"
 if [[ -z "$DX" ]]; then
@@ -14,7 +17,7 @@ cd "$ROOT"
 rm -rf "$ROOT/dist"
 "$DX" bundle --web --release --out-dir "$ROOT/dist"
 if [[ -f "$ROOT/dist/public/index.html" ]]; then
-  shopt -s dotglob 2>/dev/null || true
+  shopt -s dotglob
   mv "$ROOT/dist/public/"* "$ROOT/dist/"
   rmdir "$ROOT/dist/public"
 fi

@@ -24,8 +24,8 @@ Family recipes, photos, passwords, and API keys are not stored in this repositor
 
 | Document | What it explains |
 | --- | --- |
-| [docs/SELF-HOST.md](docs/SELF-HOST.md) | Run a server, keep data, and the planned install path |
-| [docs/UPDATES.md](docs/UPDATES.md) | Planned nightly updates from GitHub `main` |
+| [docs/SELF-HOST.md](docs/SELF-HOST.md) | Install a published build, keep data, and turn updates on or off |
+| [docs/UPDATES.md](docs/UPDATES.md) | Nightly updates from GitHub `main` |
 | [docs/DATABASE.md](docs/DATABASE.md) | SQLite tables and the data folder |
 | [docs/IMPORTERS.md](docs/IMPORTERS.md) | Link, paste, photo, and video imports |
 | [saveadish/API.md](saveadish/API.md) | HTTP API used by the website and phone apps |

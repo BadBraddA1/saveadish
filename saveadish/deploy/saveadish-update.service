@@ -1,0 +1,10 @@
+[Unit]
+Description=Install a newer Saveadish main build from GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Environment=SAVEADISH_UPDATE_CONFIG=/etc/saveadish/update.env
+ExecStart=/opt/saveadish/scripts/self-update.sh

@@ -1,0 +1,17 @@
+[Unit]
+Description=Saveadish recipe server
+After=network.target
+
+[Service]
+Type=simple
+User=saveadish
+WorkingDirectory=/opt/saveadish
+Environment=DATA_DIR=/opt/saveadish/data
+Environment=WEB_DIR=/opt/saveadish/web
+Environment=PORT=8000
+ExecStart=/opt/saveadish/bin/saveadish-server
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
