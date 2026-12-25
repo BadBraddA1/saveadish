@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Saveadish — the family recipe book</title>
   <meta name="description" content="Saveadish is a self-hosted family recipe book. See the screens, read the updates, and look at the source before you use it.">
-  <meta name="theme-color" content="#1a3830">
+  <meta name="theme-color" content="#0c2a21">
   <link rel="icon" href="/mark.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/AtkinsonHyperlegibleNext-Variable.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -18,7 +18,7 @@
       Saveadish
     </a>
     <nav aria-label="Site">
-      <a href="/#look">Look</a>
+      <a href="#look">Look</a>
       <a href="/updates.html">Updates</a>
       <a href="https://github.com/BadBraddA1/saveadish">Source</a>
     </nav>
@@ -28,25 +28,30 @@
     <section class="hero">
       <div class="hero-copy">
         <p class="kicker">Self-hosted family recipe book</p>
-        <h1>The recipes stay on a server you own.</h1>
+        <h1>The recipes stay on <span class="hl">a server you own.</span></h1>
         <p class="lede">Save a dish, plan the week, and cook from the phone at the counter. If an app shuts down, the book is still yours.</p>
         <p class="actions">
-          <a class="btn" href="/#look">See the screens</a>
+          <a class="btn" href="#look">See the screens</a>
           <a class="text-link" href="/updates.html">Read the updates</a>
         </p>
         <p class="status">You can look at the screens and the source now. The store apps are not out yet.</p>
       </div>
       <figure class="hero-phone">
         <img src="/shots/week-phone.jpg" width="780" height="1688" alt="Saveadish week plan on a phone, with Tomato soup on Sunday and Chicken noodle soup on Monday.">
+        <figcaption>Week plan, on the phone at the counter.</figcaption>
       </figure>
     </section>
 
     <section class="look" id="look">
       <div class="section-head">
-        <h2>What it looks like</h2>
-        <p>These screens are from a sample book. Family recipes stay on the family server.</p>
+        <p class="sec-num" aria-hidden="true">01</p>
+        <div>
+          <h2>What it looks like</h2>
+          <p>These screens are from a sample book. Family recipes stay on the family server.</p>
+        </div>
       </div>
-      <div class="phones">
+      <p class="rail-hint">Scroll sideways to see all three screens.</p>
+      <div class="phones" tabindex="0" aria-label="Phone screenshots, scrollable sideways">
         <figure>
           <img src="/shots/recipes-phone.jpg" width="780" height="1688" alt="Recipe list on a phone, with filters for Meals, Appetizers, Sides, and Desserts." loading="lazy">
           <figcaption>The book, with meals kept apart from desserts.</figcaption>
@@ -76,24 +81,27 @@
 
     <section class="stand" id="stand">
       <div class="section-head">
-        <h2>Where it stands</h2>
-        <p>What you can do today, and what is still unfinished.</p>
+        <p class="sec-num" aria-hidden="true">02</p>
+        <div>
+          <h2>Where it stands</h2>
+          <p>What you can do today, and what is still unfinished.</p>
+        </div>
       </div>
       <dl class="stand-list">
         <div>
-          <dt>The website</dt>
+          <dt><span class="stand-num" aria-hidden="true">1</span>The website</dt>
           <dd>A family uses the book in the browser today.</dd>
         </div>
         <div>
-          <dt>The source</dt>
+          <dt><span class="stand-num" aria-hidden="true">2</span>The source</dt>
           <dd>The server, website, and iPhone project are public to read.</dd>
         </div>
         <div>
-          <dt>The phone apps</dt>
+          <dt><span class="stand-num" aria-hidden="true">3</span>The phone apps</dt>
           <dd>An iPhone test build exists. The store apps are not out yet.</dd>
         </div>
         <div>
-          <dt>Import</dt>
+          <dt><span class="stand-num" aria-hidden="true">4</span>Import</dt>
           <dd>A link, a photo, or pasted text opens a review screen before the recipe is saved.</dd>
         </div>
       </dl>
@@ -101,8 +109,11 @@
 
     <section class="updates" id="updates">
       <div class="section-head">
-        <h2>What’s happening</h2>
-        <p>Latest notes from the build.</p>
+        <p class="sec-num" aria-hidden="true">03</p>
+        <div>
+          <h2>What’s happening</h2>
+          <p>Latest notes from the build.</p>
+        </div>
       </div>
       <ol class="update-list">
         <li>
