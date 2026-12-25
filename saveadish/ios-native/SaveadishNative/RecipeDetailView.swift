@@ -33,7 +33,11 @@ struct RecipeDetailView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(recipe?.title ?? "Recipe")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { toolbarContent }
+        .safeAreaInset(edge: .bottom) {
+            if let recipe {
+                actionBar(recipe)
+            }
+        }
         .refreshable { await load() }
         .task(id: recipeID) { await load() }
         .alert("Could not mark as cooked", isPresented: cookErrorPresented) {
@@ -43,26 +47,44 @@ struct RecipeDetailView: View {
         }
     }
 
-    @ToolbarContentBuilder
-    private var toolbarContent: some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            Button("We cooked this") {
-                Task { await markCooked() }
-            }
-            .disabled(recipe == nil || isMarkingCooked)
-            if let recipe {
-                NavigationLink("Cook") {
-                    CookView(recipe: recipe)
-                }
-            }
-        }
-    }
-
     private var cookErrorPresented: Binding<Bool> {
         Binding(
             get: { !cookError.isEmpty },
             set: { if !$0 { cookError = "" } }
         )
+    }
+
+    private func actionBar(_ recipe: Recipe) -> some View {
+        VStack(spacing: 10) {
+            NavigationLink {
+                CookView(recipe: recipe)
+            } label: {
+                Label("Cook", systemImage: "flame")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+
+            Button {
+                Task { await markCooked() }
+            } label: {
+                if isMarkingCooked {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                } else {
+                    Label("We cooked this", systemImage: "checkmark.circle")
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .disabled(isMarkingCooked)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(.bar)
     }
 
     private func recipeContent(_ recipe: Recipe) -> some View {
