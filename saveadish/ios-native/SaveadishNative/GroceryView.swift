@@ -20,6 +20,7 @@ struct GroceryView: View {
     @State private var lookingUpBarcode = false
     @State private var scanNote = ""
     @State private var scannedImageURL = ""
+    @State private var dropTargetStore: String?
     @FocusState private var focusedField: AddField?
 
     private enum AddField {
@@ -63,6 +64,17 @@ struct GroceryView: View {
                 if left.checked != right.checked { return !left.checked && right.checked }
                 return left.text.localizedCaseInsensitiveCompare(right.text) == .orderedAscending
             }
+        }
+        groups.sort { left, right in
+            let leftAny = left.name == "Any store"
+            let rightAny = right.name == "Any store"
+            if leftAny != rightAny { return !leftAny && rightAny }
+            return left.name.localizedCaseInsensitiveCompare(right.name) == .orderedAscending
+        }
+        let remembered = lastGroceryStore.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !remembered.isEmpty,
+           !groups.contains(where: { $0.name.compare(remembered, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }) {
+            groups.append((remembered, []))
         }
         groups.sort { left, right in
             let leftAny = left.name == "Any store"
@@ -378,19 +390,55 @@ struct GroceryView: View {
             Text(openCount == 1 ? "1 item left" : "\(openCount) items left")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.accentColor)
-                .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 4, trailing: 20))
+                .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 2, trailing: 20))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+
+            Text("Drag an item onto a store to move it.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 4, trailing: 20))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
 
             ForEach(storeGroups, id: \.name) { group in
-                Text(group.name)
-                    .font(Brand.title(.title3).weight(.semibold))
-                    .listRowInsets(EdgeInsets(top: 14, leading: 20, bottom: 6, trailing: 20))
+                storeHeader(group.name)
+                    .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 6, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
 
+                if group.items.isEmpty {
+                    Text("Drop items here")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(dropTargetStore == group.name ? Color.accentColor : Color.clear, lineWidth: 2)
+                        }
+                        .dropDestination(for: String.self) { payloads, _ in
+                            handleDrop(payloads, onto: group.name)
+                        } isTargeted: { targeted in
+                            dropTargetStore = targeted ? group.name : (dropTargetStore == group.name ? nil : dropTargetStore)
+                        }
+                        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
+
                 ForEach(group.items) { item in
                     groceryRow(item)
+                        .draggable(String(item.id)) {
+                            groceryRow(item)
+                                .frame(width: 280)
+                        }
+                        .dropDestination(for: String.self) { payloads, _ in
+                            handleDrop(payloads, onto: group.name)
+                        } isTargeted: { targeted in
+                            dropTargetStore = targeted ? group.name : (dropTargetStore == group.name ? nil : dropTargetStore)
+                        }
                         .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
@@ -412,8 +460,37 @@ struct GroceryView: View {
         }
     }
 
+    private func storeHeader(_ name: String) -> some View {
+        Text(name)
+            .font(Brand.title(.title3).weight(.semibold))
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.horizontal, 8)
+            .background(
+                dropTargetStore == name ? Color.accentColor.opacity(0.18) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
+            .dropDestination(for: String.self) { payloads, _ in
+                handleDrop(payloads, onto: name)
+            } isTargeted: { targeted in
+                dropTargetStore = targeted ? name : (dropTargetStore == name ? nil : dropTargetStore)
+            }
+            .accessibilityHint("Drop an item here to move it to \(name)")
+    }
+
+    private func handleDrop(_ payloads: [String], onto storeName: String) -> Bool {
+        guard let raw = payloads.first, let id = Int(raw) else { return false }
+        Task { await moveItem(id: id, toStoreLabel: storeName) }
+        return true
+    }
+
     private func groceryRow(_ item: GroceryItem) -> some View {
         HStack(alignment: .center, spacing: 12) {
+            Image(systemName: "line.3.horizontal")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .frame(width: 28, height: 44)
+                .accessibilityHidden(true)
+
             Button {
                 Task { await toggleChecked(item) }
             } label: {
@@ -454,10 +531,20 @@ struct GroceryView: View {
             .buttonStyle(.plain)
             .disabled(busy)
         }
-        .padding(.leading, 14)
+        .padding(.leading, 10)
         .padding(.trailing, 6)
         .padding(.vertical, 8)
         .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(dropTargetStore == storeLabel(for: item) ? Color.accentColor : Color.clear, lineWidth: 2)
+        }
+        .accessibilityHint("Drag to move this item to another store")
+    }
+
+    private func storeLabel(for item: GroceryItem) -> String {
+        let trimmed = item.store.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Any store" : trimmed
     }
 
     private func amountLine(_ item: GroceryItem) -> String {
@@ -572,6 +659,33 @@ struct GroceryView: View {
             errorMessage = error.localizedDescription
         }
         busy = false
+    }
+
+    private func moveItem(id: Int, toStoreLabel: String) async {
+        guard let item = items.first(where: { $0.id == id }) else { return }
+        let nextStore = toStoreLabel == "Any store" ? "" : toStoreLabel
+        let currentStore = item.store.trimmingCharacters(in: .whitespacesAndNewlines)
+        if currentStore.compare(nextStore, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame {
+            return
+        }
+        if let index = items.firstIndex(where: { $0.id == id }) {
+            items[index].store = nextStore
+        }
+        busy = true
+        errorMessage = ""
+        note = ""
+        defer { busy = false }
+        do {
+            let response = try await session.api.updateGrocery(id: id, store: nextStore)
+            items = response.items
+            if !nextStore.isEmpty {
+                lastGroceryStore = nextStore
+            }
+            note = "Moved \(item.text) to \(toStoreLabel)."
+        } catch {
+            errorMessage = error.localizedDescription
+            await load(quiet: true)
+        }
     }
 
     private func toggleChecked(_ item: GroceryItem) async {
