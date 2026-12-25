@@ -1,4 +1,6 @@
+import PhotosUI
 import SwiftUI
+import UIKit
 
 struct AddRecipeView: View {
     @EnvironmentObject var session: SessionStore
@@ -16,6 +18,16 @@ struct AddRecipeView: View {
     @State private var savedTitle = ""
     @State private var busy = false
     @State private var pollTask: Task<Void, Never>?
+    @State private var photoItem: PhotosPickerItem?
+    @State private var showingCamera = false
+    @State private var importID = ""
+    @State private var photoName = ""
+    @State private var photoUrl = ""
+    @State private var sourceUrl = ""
+    @State private var sourceName = ""
+    @State private var notes = ""
+    @State private var rawImport = ""
+    @State private var warnings: [String] = []
 
     var body: some View {
         NavigationStack {
@@ -63,6 +75,20 @@ struct AddRecipeView: View {
         }
         .onDisappear {
             pollTask?.cancel()
+        }
+        .fullScreenCover(isPresented: $showingCamera) {
+            CameraPhotoPicker(
+                onImage: { image in
+                    showingCamera = false
+                    Task { await startPhotoImport(image: image) }
+                },
+                onCancel: { showingCamera = false }
+            )
+            .ignoresSafeArea()
+        }
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task { await startPhotoImport(item: item) }
         }
     }
 
@@ -142,6 +168,34 @@ struct AddRecipeView: View {
             }
             .padding(16)
             .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        case .photo:
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Photo")
+                    .font(Brand.title(.title3).weight(.semibold))
+                Text("A recipe card, a screenshot, or a page from a book.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button {
+                    showingCamera = true
+                } label: {
+                    Label("Take photo", systemImage: "camera")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(busy)
+                PhotosPicker(selection: $photoItem, matching: .images) {
+                    Label("Choose photo", systemImage: "photo")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .disabled(busy)
+            }
+            .padding(16)
+            .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         case .paste:
             VStack(alignment: .leading, spacing: 14) {
                 Text("Paste")
@@ -185,7 +239,7 @@ struct AddRecipeView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Text("This can take a minute for a video. Stay on this screen.")
+            Text("This can take a minute for a video or photo. Stay on this screen.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -196,6 +250,26 @@ struct AddRecipeView: View {
 
     private var reviewCards: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if !photoUrl.isEmpty {
+                RecipeRemoteImage(photoPath: photoUrl)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 180)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            if !warnings.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Check these before saving.")
+                        .font(.subheadline.weight(.semibold))
+                    ForEach(warnings, id: \.self) { warning in
+                        Text(warning)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
             VStack(alignment: .leading, spacing: 14) {
                 Text("Title")
                     .font(Brand.title(.title3).weight(.semibold))
@@ -300,6 +374,15 @@ struct AddRecipeView: View {
         title = ""
         ingredientsText = ""
         stepsText = ""
+        photoItem = nil
+        importID = ""
+        photoName = ""
+        photoUrl = ""
+        sourceUrl = ""
+        sourceName = ""
+        notes = ""
+        rawImport = ""
+        warnings = []
         if newMethod == .type {
             phase = .review
         } else {
@@ -317,6 +400,40 @@ struct AddRecipeView: View {
         let text = pasteText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         await startImport(url: nil, text: text)
+    }
+
+    private func startPhotoImport(item: PhotosPickerItem) async {
+        photoItem = nil
+        guard let jpeg = await RecipePhotoData.jpeg(from: item) else {
+            errorMessage = "That photo could not be read."
+            return
+        }
+        await startPhotoImport(jpeg: jpeg)
+    }
+
+    private func startPhotoImport(image: UIImage) async {
+        guard let jpeg = RecipePhotoData.jpeg(from: image) else {
+            errorMessage = "That photo could not be read."
+            return
+        }
+        await startPhotoImport(jpeg: jpeg)
+    }
+
+    private func startPhotoImport(jpeg: Data) async {
+        pollTask?.cancel()
+        errorMessage = ""
+        busy = true
+        phase = .importing
+        importStatus = "Sending the photo"
+        do {
+            let job = try await session.api.startPhotoImport(jpeg: jpeg)
+            busy = false
+            pollTask = Task { await pollImport(id: job.id) }
+        } catch {
+            busy = false
+            phase = .input
+            errorMessage = error.localizedDescription
+        }
     }
 
     private func startImport(url: String?, text: String?) async {
@@ -410,6 +527,14 @@ struct AddRecipeView: View {
         title = snapshot.title
         ingredientsText = snapshot.ingredientLines.joined(separator: "\n")
         stepsText = snapshot.stepLines.joined(separator: "\n")
+        importID = snapshot.id
+        photoName = snapshot.photoName
+        photoUrl = snapshot.photoUrl
+        sourceUrl = snapshot.sourceUrl
+        sourceName = snapshot.sourceName
+        notes = snapshot.notes
+        rawImport = snapshot.rawImport
+        warnings = snapshot.warnings
         errorMessage = ""
     }
 
@@ -425,11 +550,18 @@ struct AddRecipeView: View {
         let ingredients = lines(from: ingredientsText)
         let steps = lines(from: stepsText)
         do {
-            let recipe = try await session.api.saveRecipe([
+            var draft: [String: Any] = [
                 "title": trimmedTitle,
                 "ingredients": ingredients,
                 "steps": steps,
-            ])
+            ]
+            if !photoName.isEmpty { draft["photo_name"] = photoName }
+            if !sourceUrl.isEmpty { draft["source_url"] = sourceUrl }
+            if !sourceName.isEmpty { draft["source_name"] = sourceName }
+            if !notes.isEmpty { draft["notes"] = notes }
+            if !rawImport.isEmpty { draft["raw_import"] = rawImport }
+            if !importID.isEmpty { draft["import_id"] = importID }
+            let recipe = try await session.api.saveRecipe(draft)
             savedTitle = recipe.title.isEmpty ? trimmedTitle : recipe.title
             phase = .saved
         } catch {
@@ -447,6 +579,7 @@ struct AddRecipeView: View {
 
 private enum AddRecipeMethod: String, CaseIterable, Identifiable {
     case link
+    case photo
     case paste
     case type
 
@@ -455,6 +588,7 @@ private enum AddRecipeMethod: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .link: return "Link"
+        case .photo: return "Photo"
         case .paste: return "Paste"
         case .type: return "Type"
         }
@@ -476,12 +610,20 @@ private enum ImportOutcome {
 }
 
 private struct ImportSnapshot {
+    var id: String
     var status: String
     var progress: String
     var error: String
     var title: String
     var ingredientLines: [String]
     var stepLines: [String]
+    var photoName: String
+    var photoUrl: String
+    var sourceUrl: String
+    var sourceName: String
+    var notes: String
+    var rawImport: String
+    var warnings: [String]
 
     var progressLabel: String {
         if !progress.isEmpty { return progress }
@@ -516,15 +658,24 @@ private struct ImportSnapshot {
     }
 
     init(job: ImportJob) {
+        id = job.id
         status = job.status.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         progress = ""
         error = job.error ?? ""
         title = job.draft?.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         ingredientLines = (job.draft?.ingredients ?? []).map(\.line).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         stepLines = (job.draft?.steps ?? []).map(\.text).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        photoName = job.draft?.photoName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        photoUrl = job.draft?.photoUrl?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        sourceUrl = job.draft?.sourceUrl?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        sourceName = job.draft?.sourceName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        notes = job.draft?.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        rawImport = job.draft?.rawImport ?? ""
+        warnings = (job.draft?.warnings ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 
     init(rawJob: [String: Any]) {
+        id = ((rawJob["id"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         status = ((rawJob["status"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         progress = ((rawJob["progress"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if let text = rawJob["error"] as? String {
@@ -534,6 +685,13 @@ private struct ImportSnapshot {
         }
         let draft = rawJob["draft"] as? [String: Any]
         title = ((draft?["title"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        photoName = ((draft?["photo_name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        photoUrl = ((draft?["photo_url"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        sourceUrl = ((draft?["source_url"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        sourceName = ((draft?["source_name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        notes = ((draft?["notes"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        rawImport = (draft?["raw_import"] as? String) ?? ""
+        warnings = ((draft?["warnings"] as? [String]) ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         ingredientLines = Self.stringLines(
             preferred: draft?["ingredient_lines"],
             fallback: draft?["ingredients"],

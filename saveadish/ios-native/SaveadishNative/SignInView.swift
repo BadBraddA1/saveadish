@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SignInView: View {
     @EnvironmentObject var session: SessionStore
+    @Environment(\.colorScheme) private var scheme
 
     @State private var serverDraft = ""
     @State private var changingServer = false
@@ -12,72 +13,94 @@ struct SignInView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Saveadish")
-                            .font(.largeTitle.weight(.semibold))
+                            .font(Brand.title(.largeTitle).weight(.semibold))
                         Text("Family recipe book")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.vertical, 8)
-                    .listRowBackground(Color.clear)
-                }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
-                Section {
-                    LabeledContent("Server") {
-                        Text(session.server)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Family server")
+                            .font(Brand.title(.title3).weight(.semibold))
+                        HStack {
+                            Text("Server")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text(session.server)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        .padding(12)
+                        .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        if changingServer {
+                            TextField("https://saveadish.bradd.us", text: $serverDraft)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .keyboardType(.URL)
+                                .textContentType(.URL)
+                                .disabled(busy)
+                                .padding(12)
+                                .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            Button("Save server") {
+                                saveServer()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(busy)
+                            Button("Cancel") {
+                                cancelServerChange()
+                            }
+                            .disabled(busy)
+                        } else {
+                            Button("Change server") {
+                                beginServerChange()
+                            }
+                            .disabled(busy)
+                        }
+                        Text("Save the family server here before you sign in. After that, this address stays put.")
+                            .font(.footnote)
                             .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.trailing)
                     }
-                    if changingServer {
-                        TextField("https://saveadish.bradd.us", text: $serverDraft)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Account")
+                            .font(Brand.title(.title3).weight(.semibold))
+                        TextField("Username", text: $username)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                            .keyboardType(.URL)
-                            .textContentType(.URL)
-                            .disabled(busy)
-                        Button("Save server") {
-                            saveServer()
-                        }
-                        .disabled(busy)
-                        Button("Cancel", role: .cancel) {
-                            cancelServerChange()
-                        }
-                        .disabled(busy)
-                    } else {
-                        Button("Change server") {
-                            beginServerChange()
-                        }
-                        .disabled(busy)
+                            .textContentType(.username)
+                            .disabled(busy || changingServer)
+                            .padding(12)
+                            .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        SecureField("Password", text: $password)
+                            .textContentType(.password)
+                            .disabled(busy || changingServer)
+                            .padding(12)
+                            .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                } header: {
-                    Text("Family server")
-                } footer: {
-                    Text("Save the family server here before you sign in. After that, this address stays put.")
-                }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
-                Section("Account") {
-                    TextField("Username", text: $username)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .textContentType(.username)
-                        .disabled(busy || changingServer)
-                    SecureField("Password", text: $password)
-                        .textContentType(.password)
-                        .disabled(busy || changingServer)
-                }
-
-                if !visibleError.isEmpty {
-                    Section {
+                    if !visibleError.isEmpty {
                         Text(visibleError)
                             .foregroundStyle(.red)
+                            .padding(16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .accessibilityAddTraits(.isStaticText)
                     }
-                }
 
-                Section {
                     Button {
                         Task { await signIn() }
                     } label: {
@@ -86,12 +109,17 @@ struct SignInView: View {
                                 .frame(maxWidth: .infinity)
                         } else {
                             Text("Sign in")
+                                .font(.headline)
                                 .frame(maxWidth: .infinity)
                         }
                     }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                     .disabled(busy || changingServer || username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.isEmpty)
                 }
+                .padding(16)
             }
+            .bookBackground()
             .navigationTitle("Sign in")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {

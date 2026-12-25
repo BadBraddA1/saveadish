@@ -5,11 +5,13 @@ struct PlanView: View {
     @Environment(\.colorScheme) private var scheme
 
     @State private var plan: MealPlan?
+    @State private var selectedWeek = ""
     @State private var loading = true
     @State private var busy = false
     @State private var errorMessage = ""
     @State private var note = ""
     @State private var picking: PlanPickTarget?
+    @State private var dropTargetDay: Int?
 
     var body: some View {
         NavigationStack {
@@ -23,8 +25,11 @@ struct PlanView: View {
                 .padding(.vertical, 8)
             }
             .bookBackground()
-            .navigationTitle("This week")
+            .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.large)
+            .navigationDestination(for: Int.self) { recipeID in
+                RecipeDetailView(recipeID: recipeID)
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     if busy {
@@ -48,6 +53,12 @@ struct PlanView: View {
                 .environmentObject(session)
             }
         }
+    }
+
+    private var navigationTitle: String {
+        if selectedWeek.isEmpty { return "This week" }
+        if let plan, isCurrentWeek(plan) { return "This week" }
+        return "Week"
     }
 
     @ViewBuilder
@@ -85,6 +96,9 @@ struct PlanView: View {
                 )
                 .frame(maxWidth: .infinity)
             } else {
+                Text("Tap a meal to open it. Drag a meal onto another day to move it.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 ForEach(plan.days) { day in
                     dayCard(day)
                 }
@@ -124,13 +138,40 @@ struct PlanView: View {
                 .accessibilityLabel("Fill empty days")
                 .accessibilityHint("Fills empty meals with recipes that have not been cooked lately.")
             }
-            Text("Choose a recipe for each day, or fill the empty days.")
+            HStack(spacing: 8) {
+                weekChip("Previous") {
+                    selectedWeek = shiftWeek(plan.weekStart, days: -7)
+                    Task { await load(quiet: false) }
+                }
+                weekChip("This week", selected: selectedWeek.isEmpty || isCurrentWeek(plan)) {
+                    selectedWeek = ""
+                    Task { await load(quiet: false) }
+                }
+                weekChip("Next") {
+                    selectedWeek = shiftWeek(plan.weekStart, days: 7)
+                    Task { await load(quiet: false) }
+                }
+            }
+            Text("Choose a recipe for each day, move a meal, or fill the empty days.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func weekChip(_ title: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(selected ? Color("AccentInk") : Color.primary)
+        .background(selected ? Color.accentColor : Brand.paper(scheme), in: Capsule())
+        .disabled(busy || loading)
     }
 
     private func dayCard(_ day: PlanDay) -> some View {
@@ -142,10 +183,16 @@ struct PlanView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay {
-            if isToday(day.date) {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(Color.accentColor.opacity(0.45), lineWidth: 2)
-            }
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(
+                    dropTargetDay == day.day ? Color.accentColor : (isToday(day.date) ? Color.accentColor.opacity(0.45) : Color.clear),
+                    lineWidth: 2
+                )
+        }
+        .dropDestination(for: String.self) { payloads, _ in
+            handleDrop(payloads, onto: day.day)
+        } isTargeted: { targeted in
+            dropTargetDay = targeted ? day.day : (dropTargetDay == day.day ? nil : dropTargetDay)
         }
     }
 
@@ -225,53 +272,87 @@ struct PlanView: View {
         }
     }
 
+    @ViewBuilder
     private func mealRow(day: PlanDay, meal: PlanMeal, showLabel: Bool) -> some View {
-        Button {
-            openPicker(for: day, meal: meal)
-        } label: {
-            HStack(alignment: .center, spacing: 12) {
-                mealThumb(meal)
-                VStack(alignment: .leading, spacing: 2) {
-                    if showLabel, !meal.label.isEmpty {
-                        Text(meal.label)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.accentColor)
-                    }
-                    if let recipe = meal.recipe {
-                        Text(recipe.title)
-                            .font(Brand.title(.headline).weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .multilineTextAlignment(.leading)
-                    } else {
-                        Text(showLabel && !meal.label.isEmpty ? "\(meal.label) is open" : "\(day.name) is open")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(.secondary)
+        if let recipe = meal.recipe {
+            NavigationLink(value: recipe.id) {
+                mealLabel(day: day, meal: meal, showLabel: showLabel)
+            }
+            .buttonStyle(.plain)
+            .disabled(busy)
+            .draggable(movePayload(day: day.day, slot: meal.slot)) {
+                Text(recipe.title)
+                    .font(.body.weight(.semibold))
+                    .padding(12)
+                    .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .contextMenu {
+                NavigationLink(value: recipe.id) {
+                    Label("Open recipe", systemImage: "book")
+                }
+                Button {
+                    openPicker(for: day, meal: meal)
+                } label: {
+                    Label("Change recipe", systemImage: "arrow.triangle.2.circlepath")
+                }
+                if day.day > 0 {
+                    Button {
+                        Task { await moveMeal(from: day.day, to: day.day - 1, slot: meal.slot) }
+                    } label: {
+                        Label("Earlier", systemImage: "arrow.up")
                     }
                 }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(10)
-            .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .disabled(busy)
-        .contextMenu {
-            Button {
-                openPicker(for: day, meal: meal)
-            } label: {
-                Label("Choose", systemImage: "book")
-            }
-            if meal.recipe != nil {
+                if day.day < 6 {
+                    Button {
+                        Task { await moveMeal(from: day.day, to: day.day + 1, slot: meal.slot) }
+                    } label: {
+                        Label("Later", systemImage: "arrow.down")
+                    }
+                }
                 Button(role: .destructive) {
                     Task { await assign(day: day.day, slot: meal.slot, recipeId: nil) }
                 } label: {
                     Label("Clear", systemImage: "xmark")
                 }
             }
+        } else {
+            Button {
+                openPicker(for: day, meal: meal)
+            } label: {
+                mealLabel(day: day, meal: meal, showLabel: showLabel)
+            }
+            .buttonStyle(.plain)
+            .disabled(busy)
         }
+    }
+
+    private func mealLabel(day: PlanDay, meal: PlanMeal, showLabel: Bool) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            mealThumb(meal)
+            VStack(alignment: .leading, spacing: 2) {
+                if showLabel, !meal.label.isEmpty {
+                    Text(meal.label)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                }
+                if let recipe = meal.recipe {
+                    Text(recipe.title)
+                        .font(Brand.title(.headline).weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                } else {
+                    Text(showLabel && !meal.label.isEmpty ? "\(meal.label) is open" : "\(day.name) is open")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(10)
+        .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     @ViewBuilder
@@ -352,6 +433,33 @@ struct PlanView: View {
         iso == Self.isoDay.string(from: Date())
     }
 
+    private func isCurrentWeek(_ plan: MealPlan) -> Bool {
+        let today = Self.isoDay.string(from: Date())
+        return plan.days.contains { $0.date == today }
+    }
+
+    private func shiftWeek(_ weekStart: String, days: Int) -> String {
+        guard let date = Self.isoDay.date(from: weekStart),
+              let shifted = Calendar.current.date(byAdding: .day, value: days, to: date)
+        else {
+            return weekStart
+        }
+        return Self.isoDay.string(from: shifted)
+    }
+
+    private func movePayload(day: Int, slot: Int) -> String {
+        "\(day):\(slot)"
+    }
+
+    private func handleDrop(_ payloads: [String], onto day: Int) -> Bool {
+        guard let raw = payloads.first else { return false }
+        let parts = raw.split(separator: ":")
+        guard parts.count == 2, let fromDay = Int(parts[0]), let slot = Int(parts[1]) else { return false }
+        guard fromDay != day else { return false }
+        Task { await moveMeal(from: fromDay, to: day, slot: slot) }
+        return true
+    }
+
     private static let isoDay: DateFormatter = {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
@@ -373,7 +481,10 @@ struct PlanView: View {
             errorMessage = ""
         }
         do {
-            plan = try await session.api.plan()
+            plan = try await session.api.plan(week: selectedWeek.isEmpty ? nil : selectedWeek)
+            if let plan {
+                selectedWeek = plan.weekStart
+            }
             if !quiet { errorMessage = "" }
         } catch {
             if !quiet || plan == nil {
@@ -407,6 +518,28 @@ struct PlanView: View {
         }
     }
 
+    private func moveMeal(from fromDay: Int, to toDay: Int, slot: Int) async {
+        guard let weekStart = plan?.weekStart, !weekStart.isEmpty else {
+            errorMessage = "This week is not loaded yet."
+            return
+        }
+        busy = true
+        errorMessage = ""
+        note = ""
+        do {
+            plan = try await session.api.movePlanMeal(
+                weekStart: weekStart,
+                fromDay: fromDay,
+                toDay: toDay,
+                slot: slot
+            )
+            note = "Moved that meal."
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        busy = false
+    }
+
     private func fillEmptyDays() async {
         guard let weekStart = plan?.weekStart, !weekStart.isEmpty else {
             errorMessage = "This week is not loaded yet."
@@ -419,7 +552,7 @@ struct PlanView: View {
             let filled = try await session.api.autoPlan(weekStart: weekStart)
             plan = filled
             if filled.filledDays?.isEmpty == false {
-                note = "Empty days are filled."
+                note = "Empty days are filled. Move anything that does not fit."
             } else {
                 note = "Every day already has a meal, or there are no recipes left to add."
             }
@@ -473,9 +606,19 @@ private struct RecipePickerSheet: View {
 
     @State private var query = ""
     @State private var recipes: [Recipe] = []
+    @State private var showAllRecipes = false
     @State private var loading = true
     @State private var busy = false
     @State private var errorMessage = ""
+
+    private var visibleRecipes: [Recipe] {
+        let meals = recipes.filter(\.countsAsMeal)
+        let others = recipes.filter { !$0.countsAsMeal }
+        if showAllRecipes {
+            return meals + others
+        }
+        return meals
+    }
 
     var body: some View {
         NavigationStack {
@@ -489,22 +632,24 @@ private struct RecipePickerSheet: View {
                         systemImage: "exclamationmark.triangle",
                         description: Text(errorMessage)
                     )
-                } else if recipes.isEmpty {
+                } else if visibleRecipes.isEmpty {
                     ContentUnavailableView(
                         query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            ? "The book is empty"
+                            ? (showAllRecipes ? "The book is empty" : "No meal recipes yet")
                             : "No recipes match",
                         systemImage: "book",
                         description: Text(
                             query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                ? "Add a recipe first."
+                                ? "Add a recipe first, or show every recipe."
                                 : "Try a different search."
                         )
                     )
                 } else {
                     ScrollView {
-                        LazyVStack(spacing: 12) {
-                            ForEach(recipes) { recipe in
+                        LazyVStack(alignment: .leading, spacing: 12) {
+                            Toggle("Show every recipe", isOn: $showAllRecipes)
+                                .font(.subheadline.weight(.semibold))
+                            ForEach(visibleRecipes) { recipe in
                                 Button {
                                     Task { await pick(recipe) }
                                 } label: {
@@ -563,7 +708,11 @@ private struct RecipePickerSheet: View {
                     .font(Brand.title(.headline).weight(.semibold))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
-                if !recipe.totalTime.isEmpty {
+                if !recipe.countsAsMeal {
+                    Text("Not a meal")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if !recipe.totalTime.isEmpty {
                     Text(recipe.totalTime)
                         .font(.caption)
                         .foregroundStyle(.secondary)

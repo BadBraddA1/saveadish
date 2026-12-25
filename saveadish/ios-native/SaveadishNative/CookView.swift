@@ -7,6 +7,7 @@ struct CookView: View {
     @EnvironmentObject private var ingredientChecks: IngredientCheckStore
     @Environment(\.colorScheme) private var scheme
     let recipe: Recipe
+    var servings: Double? = nil
 
     @State private var stepIndex = 0
     @State private var showIngredients = false
@@ -15,6 +16,7 @@ struct CookView: View {
     @State private var isMarkingCooked = false
     @State private var cookedMessage = ""
     @State private var cookError = ""
+    @State private var shownIngredients: [Ingredient] = []
 
     private var steps: [RecipeStep] { recipe.steps }
 
@@ -68,6 +70,9 @@ struct CookView: View {
             cookTimer.prepareAlerts()
             cookTimer.restoreIfNeeded()
             cookTimer.refreshFromClock()
+        }
+        .task {
+            await loadScaledIngredients()
         }
         .onDisappear {
             isVisible = false
@@ -315,6 +320,11 @@ struct CookView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     } else {
+                        if let servings, let base = recipe.servingCount, servings != base {
+                            Text("Amounts for \(servingsLabel(servings)).")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                         HStack {
                             Text(ingredientProgressText)
                                 .font(.subheadline)
@@ -328,6 +338,7 @@ struct CookView: View {
                             }
                         }
                         ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { index, ingredient in
+                            let shown = shownIngredients.indices.contains(index) ? shownIngredients[index] : ingredient
                             IngredientCheckRow(
                                 ingredient: ingredient,
                                 checked: ingredientChecks.isChecked(
@@ -336,7 +347,8 @@ struct CookView: View {
                                     ingredient: ingredient,
                                     ingredients: recipe.ingredients
                                 ),
-                                showsCard: true
+                                showsCard: true,
+                                displayLine: shown.line
                             ) {
                                 ingredientChecks.toggle(
                                     recipeID: recipe.id,
@@ -377,6 +389,13 @@ struct CookView: View {
         }
     }
 
+    private func servingsLabel(_ value: Double) -> String {
+        if value == floor(value) {
+            return "\(Int(value))"
+        }
+        return String(format: "%g", value)
+    }
+
     private func timerLabel(_ minutes: Double) -> String {
         if minutes == floor(minutes) {
             return "\(Int(minutes)) min"
@@ -391,6 +410,15 @@ struct CookView: View {
 
     private func syncIdleTimer() {
         UIApplication.shared.isIdleTimerDisabled = isVisible && keepScreenOn
+    }
+
+    @MainActor
+    private func loadScaledIngredients() async {
+        shownIngredients = recipe.ingredients
+        guard let servings, let base = recipe.servingCount, servings != base else { return }
+        if let scaled = try? await session.api.recipe(id: recipe.id, servings: servings) {
+            shownIngredients = scaled.ingredients
+        }
     }
 
     @MainActor

@@ -6,6 +6,7 @@ final class SessionStore: ObservableObject {
     @Published var server: String
     @Published var token: String
     @Published var user: UserAccount?
+    @Published var orgs: [Org] = []
     @Published var bootError: String = ""
 
     let api: APIClient
@@ -33,6 +34,10 @@ final class SessionStore: ObservableObject {
         user = response.user
         api.token = response.token
         UserDefaults.standard.set(response.token, forKey: "saveadish.native.token")
+        if let me = try? await api.me() {
+            user = me.user
+            orgs = me.orgs
+        }
     }
 
     func restore() async {
@@ -40,10 +45,12 @@ final class SessionStore: ObservableObject {
         do {
             let me = try await api.me()
             user = me.user
+            orgs = me.orgs
             bootError = ""
         } catch {
             token = ""
             user = nil
+            orgs = []
             api.token = ""
             UserDefaults.standard.removeObject(forKey: "saveadish.native.token")
             bootError = error.localizedDescription
@@ -54,6 +61,7 @@ final class SessionStore: ObservableObject {
         try? await api.logout()
         token = ""
         user = nil
+        orgs = []
         api.token = ""
         UserDefaults.standard.removeObject(forKey: "saveadish.native.token")
     }

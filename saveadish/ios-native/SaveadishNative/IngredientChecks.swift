@@ -80,6 +80,7 @@ struct IngredientCheckRow: View {
     let ingredient: Ingredient
     let checked: Bool
     var showsCard = false
+    var displayLine: String? = nil
     let action: () -> Void
 
     @Environment(\.colorScheme) private var scheme
@@ -91,7 +92,7 @@ struct IngredientCheckRow: View {
                     .font(.title3)
                     .foregroundStyle(checked ? Color.accentColor : Color.secondary)
                     .accessibilityHidden(true)
-                Text(ingredient.line)
+                Text(displayLine ?? ingredient.line)
                     .font(.body)
                     .strikethrough(checked)
                     .foregroundStyle(checked ? Color.secondary : Color.primary)
@@ -120,7 +121,7 @@ struct IngredientCheckRow: View {
     }
 
     private var accessibilityLabel: String {
-        var parts = [ingredient.line]
+        var parts = [displayLine ?? ingredient.line]
         if ingredient.optional {
             parts.append("optional")
         }

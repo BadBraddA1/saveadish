@@ -12,7 +12,18 @@ struct RecipeDetailView: View {
     @State private var cookedMessage = ""
     @State private var isMarkingCooked = false
     @State private var editing = false
+    @State private var shownServings: Double?
+    @State private var scaledRecipe: Recipe?
+    @State private var sharingOpen = false
+    @State private var shareVisibility = "org"
+    @State private var shareOrgIDs: Set<Int> = []
+    @State private var shareNote = ""
+    @State private var savingShare = false
     @Environment(\.colorScheme) private var scheme
+
+    private var shownRecipe: Recipe? {
+        scaledRecipe ?? recipe
+    }
 
     var body: some View {
         Group {
@@ -20,7 +31,7 @@ struct RecipeDetailView: View {
                 ProgressView("Loading recipe…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let recipe {
-                recipeContent(recipe)
+                recipeContent(shownRecipe ?? recipe, original: recipe)
             } else {
                 ContentUnavailableView {
                     Label("Could not load recipe", systemImage: "exclamationmark.triangle")
@@ -52,6 +63,9 @@ struct RecipeDetailView: View {
             if let recipe {
                 RecipeEditView(recipe: recipe) { saved in
                     self.recipe = saved
+                    scaledRecipe = nil
+                    shownServings = saved.servingCount
+                    applyShare(saved)
                     ingredientChecks.replace(
                         recipeID: recipeID,
                         keys: ingredientChecks.keys(recipeID: recipeID, ingredients: saved.ingredients),
@@ -80,7 +94,7 @@ struct RecipeDetailView: View {
     private func actionBar(_ recipe: Recipe) -> some View {
         VStack(spacing: 10) {
             NavigationLink {
-                CookView(recipe: recipe)
+                CookView(recipe: recipe, servings: shownServings)
             } label: {
                 Label("Cook", systemImage: "flame")
                     .font(.headline)
@@ -110,11 +124,11 @@ struct RecipeDetailView: View {
         .background(.bar)
     }
 
-    private func recipeContent(_ recipe: Recipe) -> some View {
+    private func recipeContent(_ recipe: Recipe, original: Recipe) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                if !recipe.photoUrl.isEmpty {
-                    RecipeRemoteImage(photoPath: recipe.photoUrl)
+                if !original.photoUrl.isEmpty {
+                    RecipeRemoteImage(photoPath: original.photoUrl)
                         .frame(maxWidth: .infinity)
                         .frame(height: 240)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -126,51 +140,54 @@ struct RecipeDetailView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(recipe.title)
+                    Text(original.title)
                         .font(Brand.title(.largeTitle).weight(.semibold))
                         .foregroundStyle(.primary)
-                    if !recipe.categories.isEmpty {
-                        Text(recipe.categories.map(\.name).joined(separator: " · "))
+                    if !original.categories.isEmpty {
+                        Text(original.categories.map(\.name).joined(separator: " · "))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.accentColor)
                     }
                     metaRow(recipe)
+                    servingsControl(original)
                     if !cookedMessage.isEmpty {
                         Label(cookedMessage, systemImage: "checkmark.circle.fill")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                    } else if !recipe.lastCooked.isEmpty {
-                        Label("Last cooked \(recipe.lastCooked)", systemImage: "checkmark.circle")
+                    } else if !original.lastCooked.isEmpty {
+                        Label("Last cooked \(original.lastCooked)", systemImage: "checkmark.circle")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
                 }
 
                 recipeBlock(title: "Ingredients") {
-                    if recipe.ingredients.isEmpty {
+                    if original.ingredients.isEmpty {
                         Text("No ingredients listed.")
                             .foregroundStyle(.secondary)
                     } else {
-                        ingredientProgress(recipe)
-                        ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { index, ingredient in
+                        ingredientProgress(original)
+                        ForEach(Array(original.ingredients.enumerated()), id: \.offset) { index, ingredient in
+                            let shown = recipe.ingredients.indices.contains(index) ? recipe.ingredients[index] : ingredient
                             IngredientCheckRow(
                                 ingredient: ingredient,
                                 checked: ingredientChecks.isChecked(
                                     recipeID: recipeID,
                                     index: index,
                                     ingredient: ingredient,
-                                    ingredients: recipe.ingredients
-                                )
+                                    ingredients: original.ingredients
+                                ),
+                                displayLine: shown.line
                             ) {
                                 ingredientChecks.toggle(
                                     recipeID: recipeID,
                                     index: index,
                                     ingredient: ingredient,
-                                    ingredients: recipe.ingredients
+                                    ingredients: original.ingredients
                                 )
                             }
                         }
-                        if ingredientChecks.gatheredCount(recipeID: recipeID, ingredients: recipe.ingredients) > 0 {
+                        if ingredientChecks.gatheredCount(recipeID: recipeID, ingredients: original.ingredients) > 0 {
                             Button("Uncheck all") {
                                 ingredientChecks.clear(recipeID: recipeID)
                             }
@@ -196,16 +213,151 @@ struct RecipeDetailView: View {
                     }
                 }
 
-                if hasSource(recipe) {
+                if hasSource(original) {
                     recipeBlock(title: "Source") {
-                        sourceRow(recipe)
+                        sourceRow(original)
                     }
+                }
+
+                if original.canEdit != false {
+                    sharingBlock(original)
                 }
             }
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 24)
         }
+    }
+
+    @ViewBuilder
+    private func servingsControl(_ recipe: Recipe) -> some View {
+        if let base = recipe.servingCount {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Show amounts for")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    Button {
+                        Task { await changeServings((shownServings ?? base) - 1, base: base) }
+                    } label: {
+                        Image(systemName: "minus")
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled((shownServings ?? base) <= 0.25)
+                    Text(servingsLabel(shownServings ?? base))
+                        .font(.headline)
+                        .frame(minWidth: 72)
+                    Button {
+                        Task { await changeServings((shownServings ?? base) + 1, base: base) }
+                    } label: {
+                        Image(systemName: "plus")
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                Text("Changing this scales the amounts on this page. It does not save a new recipe.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func servingsLabel(_ value: Double) -> String {
+        if value == floor(value) {
+            return "\(Int(value))"
+        }
+        return String(format: "%g", value)
+    }
+
+    private func sharingBlock(_ recipe: Recipe) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                sharingOpen.toggle()
+            } label: {
+                HStack {
+                    Text("Sharing")
+                        .font(Brand.title(.title3).weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Text(sharingOpen ? "Close" : "Open")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+            .buttonStyle(.plain)
+
+            if sharingOpen {
+                Text(recipe.share?.orgName.isEmpty == false
+                     ? "This recipe belongs to \(recipe.share?.orgName ?? "")."
+                     : "This recipe belongs to a family unit.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                shareChoice("Only this family unit", value: "org")
+                shareChoice("Chosen family units", value: "shared")
+                shareChoice("Everyone on this server", value: "community")
+                if shareVisibility == "shared" {
+                    ForEach(session.orgs.filter { $0.id != recipe.share?.orgId }) { org in
+                        Button {
+                            if shareOrgIDs.contains(org.id) {
+                                shareOrgIDs.remove(org.id)
+                            } else {
+                                shareOrgIDs.insert(org.id)
+                            }
+                        } label: {
+                            HStack {
+                                Text(org.name)
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                if shareOrgIDs.contains(org.id) {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                            }
+                            .padding(12)
+                            .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                Button {
+                    Task { await saveShare() }
+                } label: {
+                    Text(savingShare ? "Saving…" : "Save sharing")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(savingShare)
+                if !shareNote.isEmpty {
+                    Text(shareNote)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func shareChoice(_ title: String, value: String) -> some View {
+        Button {
+            shareVisibility = value
+        } label: {
+            HStack {
+                Text(title)
+                    .foregroundStyle(.primary)
+                Spacer()
+                if shareVisibility == value {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+            .padding(12)
+            .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private func recipeBlock<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -319,6 +471,13 @@ struct RecipeDetailView: View {
                     keys: ingredientChecks.keys(recipeID: recipeID, ingredients: recipe.ingredients),
                     ingredients: recipe.ingredients
                 )
+                applyShare(recipe)
+                if let shownServings, let base = recipe.servingCount, shownServings != base {
+                    scaledRecipe = try await session.api.recipe(id: recipeID, servings: shownServings)
+                } else {
+                    shownServings = recipe.servingCount
+                    scaledRecipe = nil
+                }
             }
             errorMessage = ""
         } catch is CancellationError {
@@ -336,11 +495,54 @@ struct RecipeDetailView: View {
         do {
             try await session.api.markCooked(id: recipeID)
             recipe = try await session.api.recipe(id: recipeID)
+            scaledRecipe = nil
+            shownServings = recipe?.servingCount
+            if let recipe { applyShare(recipe) }
             ingredientChecks.clear(recipeID: recipeID)
             cookedMessage = "Marked as cooked today."
             cookError = ""
         } catch {
             cookError = error.localizedDescription
+        }
+    }
+
+    private func applyShare(_ recipe: Recipe) {
+        let share = recipe.share ?? RecipeShare()
+        shareVisibility = share.visibility.isEmpty ? "org" : share.visibility
+        shareOrgIDs = Set(share.sharedOrgIds)
+    }
+
+    @MainActor
+    private func changeServings(_ value: Double, base: Double) async {
+        let next = max(0.25, value)
+        shownServings = next
+        if next == base {
+            scaledRecipe = nil
+            return
+        }
+        do {
+            scaledRecipe = try await session.api.recipe(id: recipeID, servings: next)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func saveShare() async {
+        savingShare = true
+        shareNote = ""
+        defer { savingShare = false }
+        do {
+            let saved = try await session.api.shareRecipe(
+                id: recipeID,
+                visibility: shareVisibility,
+                sharedOrgIds: Array(shareOrgIDs)
+            )
+            recipe = saved
+            applyShare(saved)
+            shareNote = "Sharing saved."
+        } catch {
+            shareNote = error.localizedDescription
         }
     }
 }

@@ -42,8 +42,12 @@ final class APIClient {
         return try await send("GET", path)
     }
 
-    func recipe(id: Int) async throws -> Recipe {
-        let wrap: RecipeWrap = try await send("GET", "/api/recipes/\(id)")
+    func recipe(id: Int, servings: Double? = nil) async throws -> Recipe {
+        var path = "/api/recipes/\(id)"
+        if let servings, servings > 0 {
+            path += "?servings=\(servings)"
+        }
+        let wrap: RecipeWrap = try await send("GET", path)
         return wrap.recipe
     }
 
@@ -80,8 +84,12 @@ final class APIClient {
         try await send("POST", "/api/grocery/clear-checked", body: [String: String]())
     }
 
-    func plan() async throws -> MealPlan {
-        let wrap: PlanWrap = try await send("GET", "/api/plan")
+    func plan(week: String? = nil) async throws -> MealPlan {
+        var path = "/api/plan"
+        if let week, !week.isEmpty {
+            path += "?week=\(week)"
+        }
+        let wrap: PlanWrap = try await send("GET", path)
         return wrap.plan
     }
 
@@ -97,12 +105,53 @@ final class APIClient {
         return wrap.plan
     }
 
+    func movePlanMeal(weekStart: String, fromDay: Int, toDay: Int, slot: Int) async throws -> MealPlan {
+        let wrap: PlanWrap = try await sendJSON(
+            "POST",
+            "/api/plan/move",
+            body: [
+                "week_start": weekStart,
+                "from_day": fromDay,
+                "to_day": toDay,
+                "slot": slot,
+            ]
+        )
+        return wrap.plan
+    }
+
     func startImport(url: String?, text: String?) async throws -> ImportJob {
         var body: [String: String] = [:]
         if let url, !url.isEmpty { body["url"] = url }
         if let text, !text.isEmpty { body["text"] = text }
         let wrap: ImportWrap = try await send("POST", "/api/imports", body: body)
         return wrap.import
+    }
+
+    func startPhotoImport(jpeg: Data, filename: String = "recipe.jpg") async throws -> ImportJob {
+        let boundary = "saveadish-\(UUID().uuidString)"
+        var body = Data()
+        body.append(Data("--\(boundary)\r\n".utf8))
+        body.append(Data("Content-Disposition: form-data; name=\"photo\"; filename=\"\(filename)\"\r\n".utf8))
+        body.append(Data("Content-Type: image/jpeg\r\n\r\n".utf8))
+        body.append(jpeg)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        var request = try makeRequest("POST", "/api/imports")
+        request.httpBody = body
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        let wrap: ImportWrap = try await perform(request)
+        return wrap.import
+    }
+
+    func shareRecipe(id: Int, visibility: String, sharedOrgIds: [Int]) async throws -> Recipe {
+        let wrap: RecipeWrap = try await sendJSON(
+            "PUT",
+            "/api/recipes/\(id)/share",
+            body: [
+                "visibility": visibility,
+                "shared_org_ids": sharedOrgIds,
+            ]
+        )
+        return wrap.recipe
     }
 
     func importJob(id: String) async throws -> ImportJob {

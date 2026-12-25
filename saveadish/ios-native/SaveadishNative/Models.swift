@@ -77,10 +77,40 @@ struct RecipeStep: Codable, Hashable, Identifiable {
     }
 }
 
+struct RecipeShare: Codable, Hashable {
+    var orgId: Int?
+    var orgName: String
+    var visibility: String
+    var sharedOrgIds: [Int]
+
+    enum CodingKeys: String, CodingKey {
+        case visibility
+        case orgId = "org_id"
+        case orgName = "org_name"
+        case sharedOrgIds = "shared_org_ids"
+    }
+
+    init(orgId: Int? = nil, orgName: String = "", visibility: String = "org", sharedOrgIds: [Int] = []) {
+        self.orgId = orgId
+        self.orgName = orgName
+        self.visibility = visibility
+        self.sharedOrgIds = sharedOrgIds
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        orgId = try container.decodeIfPresent(Int.self, forKey: .orgId)
+        orgName = try container.decodeIfPresent(String.self, forKey: .orgName) ?? ""
+        visibility = try container.decodeIfPresent(String.self, forKey: .visibility) ?? "org"
+        sharedOrgIds = try container.decodeIfPresent([Int].self, forKey: .sharedOrgIds) ?? []
+    }
+}
+
 struct Recipe: Codable, Hashable, Identifiable {
     var id: Int
     var title: String
     var servings: String
+    var servingsCount: Double?
     var prepTime: String
     var cookTime: String
     var totalTime: String
@@ -93,11 +123,14 @@ struct Recipe: Codable, Hashable, Identifiable {
     var ingredients: [Ingredient]
     var steps: [RecipeStep]
     var categories: [Category]
+    var mealPlan: Bool?
     var lastCooked: String
     var canEdit: Bool?
+    var share: RecipeShare?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, servings, notes, ingredients, steps, categories
+        case id, title, servings, notes, ingredients, steps, categories, share
+        case servingsCount = "servings_count"
         case prepTime = "prep_time"
         case cookTime = "cook_time"
         case totalTime = "total_time"
@@ -106,8 +139,22 @@ struct Recipe: Codable, Hashable, Identifiable {
         case photoUrl = "photo_url"
         case photoName = "photo_name"
         case rawImport = "raw_import"
+        case mealPlan = "meal_plan"
         case lastCooked = "last_cooked"
         case canEdit = "can_edit"
+    }
+
+    var servingCount: Double? {
+        if let servingsCount, servingsCount > 0 { return servingsCount }
+        let trimmed = servings.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let value = Double(trimmed), value > 0 { return value }
+        let number = trimmed.split(separator: " ").first.flatMap { Double($0) }
+        if let number, number > 0 { return number }
+        return nil
+    }
+
+    var countsAsMeal: Bool {
+        mealPlan ?? true
     }
 }
 
@@ -198,6 +245,21 @@ struct ImportDraft: Codable {
     var ingredients: [Ingredient]?
     var steps: [RecipeStep]?
     var notes: String?
+    var sourceUrl: String?
+    var sourceName: String?
+    var rawImport: String?
+    var photoName: String?
+    var photoUrl: String?
+    var warnings: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case title, ingredients, steps, notes, warnings
+        case sourceUrl = "source_url"
+        case sourceName = "source_name"
+        case rawImport = "raw_import"
+        case photoName = "photo_name"
+        case photoUrl = "photo_url"
+    }
 }
 
 struct ImportWrap: Codable {
