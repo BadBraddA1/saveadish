@@ -17,7 +17,7 @@ struct GroceryView: View {
     @State private var editingItem: GroceryItem?
     @State private var showingScanner = false
     @State private var lookingUpBarcode = false
-    @State private var scannedProduct: ScannedGroceryProduct?
+    @State private var scanNote = ""
     @FocusState private var focusedField: AddField?
 
     private enum AddField {
@@ -103,55 +103,91 @@ struct GroceryView: View {
                     await saveEdit(id: item.id, text: text, quantity: amount, store: shop)
                 }
             }
-            .fullScreenCover(isPresented: $showingScanner) {
-                BarcodeScannerView(
+        }
+    }
+
+    private var addCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Add an item")
+                .font(Brand.title(.title3).weight(.semibold))
+
+            labeledField("Item") {
+                HStack(spacing: 8) {
+                    TextField("Milk, bread, onions…", text: $itemText)
+                        .textInputAutocapitalization(.sentences)
+                        .focused($focusedField, equals: .item)
+                        .disabled(busy || lookingUpBarcode)
+                        .onSubmit { focusedField = .quantity }
+                    Button {
+                        Task { await toggleScanner() }
+                    } label: {
+                        Image(systemName: showingScanner ? "xmark" : "barcode.viewfinder")
+                            .font(.title3.weight(.semibold))
+                            .frame(width: 44, height: 44)
+                            .foregroundStyle(showingScanner ? Color.primary : Color.accentColor)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(busy || lookingUpBarcode)
+                    .accessibilityLabel(showingScanner ? "Close scanner" : "Scan barcode")
+                }
+            }
+
+            if showingScanner {
+                InlineBarcodeScanner(
                     onCode: { code in
                         showingScanner = false
                         Task { await lookUpBarcode(code) }
                     },
                     onCancel: { showingScanner = false }
                 )
+                Text("Point the camera at the barcode. The item name fills in here.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
-            .sheet(item: $scannedProduct) { product in
-                ScannedGroceryConfirmSheet(
-                    product: product,
-                    knownStores: knownStores,
-                    store: store
-                ) { text, amount, shop in
-                    await addScannedItem(text: text, quantity: amount, store: shop)
+
+            if lookingUpBarcode {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Looking up that barcode…")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            } else if !scanNote.isEmpty {
+                Text(scanNote)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            labeledField("How many") {
+                HStack(spacing: 8) {
+                    quantityButton("minus", enabled: canDecreaseQuantity) {
+                        bumpQuantity(-1)
+                    }
+                    TextField("1, 2 bags…", text: $quantity)
+                        .textInputAutocapitalization(.never)
+                        .multilineTextAlignment(.center)
+                        .focused($focusedField, equals: .quantity)
+                        .disabled(busy)
+                        .onSubmit { focusedField = .store }
+                    quantityButton("plus", enabled: true) {
+                        bumpQuantity(1)
+                    }
+                }
+                HStack(spacing: 8) {
+                    ForEach(["1", "2", "3", "4"], id: \.self) { amount in
+                        storeChip(amount, selected: quantity.trimmingCharacters(in: .whitespacesAndNewlines) == amount) {
+                            quantity = amount
+                        }
+                    }
                 }
             }
-        }
-    }
 
-    private var addCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Add an item")
-                .font(Brand.title(.title3).weight(.semibold))
-            TextField("Milk, bread, onions…", text: $itemText)
-                .textInputAutocapitalization(.sentences)
-                .focused($focusedField, equals: .item)
-                .disabled(busy)
-                .padding(12)
-                .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .onSubmit { focusedField = .quantity }
-            HStack(spacing: 10) {
-                TextField("How many", text: $quantity)
-                    .textInputAutocapitalization(.never)
-                    .focused($focusedField, equals: .quantity)
-                    .disabled(busy)
-                    .padding(12)
-                    .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .onSubmit { focusedField = .store }
-                TextField("Store", text: $store)
+            labeledField("Store") {
+                TextField("Any store", text: $store)
                     .textInputAutocapitalization(.words)
                     .focused($focusedField, equals: .store)
                     .disabled(busy)
-                    .padding(12)
-                    .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .onSubmit { Task { await addItem() } }
-            }
-            if !knownStores.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         storeChip("Any store", selected: store.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
@@ -165,43 +201,59 @@ struct GroceryView: View {
                     }
                 }
             }
-            HStack(spacing: 10) {
-                Button {
-                    Task { await openScanner() }
-                } label: {
-                    Label("Scan", systemImage: "barcode.viewfinder")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .disabled(busy || lookingUpBarcode)
 
-                Button {
-                    Task { await addItem() }
-                } label: {
-                    Label("Add to list", systemImage: "plus")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(busy || lookingUpBarcode || itemText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button {
+                Task { await addItem() }
+            } label: {
+                Label("Add to list", systemImage: "plus")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
             }
-            if lookingUpBarcode {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("Looking up that barcode…")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(busy || lookingUpBarcode || itemText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .padding(16)
         .background(Brand.card(scheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
+        .animation(.easeOut(duration: 0.2), value: showingScanner)
+    }
+
+    private func labeledField<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            content()
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Brand.paper(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
+
+    private func quantityButton(_ systemName: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.body.weight(.semibold))
+                .frame(width: 44, height: 44)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(enabled ? Color.accentColor : Color.secondary)
+        .disabled(!enabled || busy)
+        .accessibilityLabel(systemName == "plus" ? "Increase how many" : "Decrease how many")
+    }
+
+    private var canDecreaseQuantity: Bool {
+        (Int(quantity.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0) > 1
+            || quantity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func bumpQuantity(_ delta: Int) {
+        let trimmed = quantity.trimmingCharacters(in: .whitespacesAndNewlines)
+        let current = Int(trimmed) ?? (trimmed.isEmpty ? 0 : 1)
+        quantity = String(max(1, current + delta))
     }
 
     private func storeChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -413,8 +465,17 @@ struct GroceryView: View {
         loading = false
     }
 
+    private func toggleScanner() async {
+        if showingScanner {
+            showingScanner = false
+            return
+        }
+        await openScanner()
+    }
+
     private func openScanner() async {
         errorMessage = ""
+        scanNote = ""
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             showingScanner = true
@@ -434,42 +495,29 @@ struct GroceryView: View {
         lookingUpBarcode = true
         errorMessage = ""
         note = ""
+        scanNote = ""
         defer { lookingUpBarcode = false }
         do {
-            scannedProduct = try await BarcodeLookup.lookup(code)
+            let product = try await BarcodeLookup.lookup(code)
+            if product.found {
+                itemText = product.name
+                if quantity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    quantity = "1"
+                }
+                if product.packageSize.isEmpty {
+                    scanNote = "Scanned \(product.name). Check how many and the store, then add it."
+                } else {
+                    scanNote = "Scanned \(product.name), \(product.packageSize). Check how many and the store, then add it."
+                }
+                focusedField = .quantity
+            } else {
+                scanNote = "That barcode is not in the product list. Type the item name, then add it."
+                focusedField = .item
+            }
         } catch {
-            scannedProduct = ScannedGroceryProduct(
-                barcode: BarcodeLookup.normalized(code),
-                name: "",
-                packageSize: "",
-                found: false
-            )
+            scanNote = "Could not look up that barcode. Type the item name, then add it."
             errorMessage = error.localizedDescription
-        }
-    }
-
-    private func addScannedItem(text: String, quantity: String, store: String) async -> Bool {
-        let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let amount = quantity.trimmingCharacters(in: .whitespacesAndNewlines)
-        let shop = store.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else {
-            errorMessage = "Type the item name."
-            return false
-        }
-        busy = true
-        errorMessage = ""
-        note = ""
-        defer { busy = false }
-        do {
-            let response = try await session.api.addGrocery(text: name, quantity: amount, store: shop)
-            items = response.items
-            self.store = shop
-            lastGroceryStore = shop
-            note = "Added \(name) from the barcode."
-            return true
-        } catch {
-            errorMessage = error.localizedDescription
-            return false
+            focusedField = .item
         }
     }
 
@@ -491,6 +539,7 @@ struct GroceryView: View {
             quantity = ""
             store = shop
             lastGroceryStore = shop
+            scanNote = ""
             focusedField = .item
         } catch {
             errorMessage = error.localizedDescription
